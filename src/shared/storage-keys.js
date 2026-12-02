@@ -1,9 +1,10 @@
 /**
  * 存储键常量
  * STORAGE_KEYS: chrome.storage.local 键（UI_STATE 例外，位于 chrome.storage.session）
- * LOCAL_STORAGE_KEYS: window.localStorage 键（仅页面环境可用）
+ * LOCAL_STORAGE_KEYS: window.localStorage 键（仅页面环境可用，作为首屏同步缓存）
  */
 export const STORAGE_KEYS = Object.freeze({
+	APP_LANG: "appLang",
 	CURRENT_LANGUAGE: "currentLanguage",
 	AUTO_SWITCH_ENABLED: "autoSwitchEnabled",
 	CUSTOM_DOMAIN_RULES: "customDomainRules",

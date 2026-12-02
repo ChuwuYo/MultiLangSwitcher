@@ -11,6 +11,8 @@ const AI_PROVIDER_PRESET_ORDER = AIProviderPresetOrder || Object.keys(AI_PROVIDE
 let aiConfigStore = {
 	selectedProvider: DEFAULT_PROVIDER_KEY,
 	sessionOnlyKeys: false,
+	sanitizeSnapshot: true,
+	/** @type {Record<string, any>} */
 	providers: {},
 };
 
@@ -25,6 +27,9 @@ export const ensureProviderOptions = (providerSelect) => {
 	AIProviderPresetUtils?.populateSelectOptions?.(providerSelect, translate);
 };
 
+/**
+ * @param {Record<string, any>} [config={}]
+ */
 const normalizeConfig = (config = {}) => {
 	const provider = AI_PROVIDER_PRESETS[config.provider] ? config.provider : DEFAULT_PROVIDER_KEY;
 	const preset = getProviderPreset(provider);
@@ -42,11 +47,15 @@ const normalizeConfig = (config = {}) => {
 	};
 };
 
+/**
+ * @param {Record<string, any> | null} [storedConfig=null]
+ */
 const normalizeConfigStore = (storedConfig = null) => {
 	const normalizedStore = {
 		selectedProvider: DEFAULT_PROVIDER_KEY,
 		sessionOnlyKeys: Boolean(storedConfig?.sessionOnlyKeys),
 		sanitizeSnapshot: storedConfig?.sanitizeSnapshot !== false,
+		/** @type {Record<string, any>} */
 		providers: {},
 	};
 
@@ -165,6 +174,9 @@ const updateAIProviderDescription = (providerKey) => {
 	providerDescription.textContent = preset.descriptionKey ? translate(preset.descriptionKey) : "";
 };
 
+/**
+ * @param {Record<string, any>} [config={}]
+ */
 const guessProviderFromConfig = (config = {}) => {
 	const baseUrl = String(config.baseUrl || "")
 		.trim()
@@ -273,7 +285,9 @@ export const clearAllStoredAPIKeys = async () => {
 };
 
 export const loadAIConfig = async () => {
+	/** @type {Record<string, any> | null} */
 	let storedConfig = null;
+	/** @type {Record<string, any> | null} */
 	let sessionKeys = null;
 	try {
 		const result = await chrome.storage.local.get(AI_CONFIG_STORAGE_KEY);

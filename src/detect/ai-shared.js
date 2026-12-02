@@ -5,38 +5,71 @@ export const translate = (key, params = {}) => DetectPageContext.translate(key, 
 export const getUiLanguage = () => DetectPageContext.getUiLanguage();
 
 export const aiSessionState = {
+	/** @type {Array<{ id: string, role: string, content: string, visible?: boolean, rendered?: boolean }>} */
 	messages: [],
 	activeSnapshotVersion: "",
 	isRequestInFlight: false,
+	/** @type {AbortController | null} */
 	abortController: null,
 	hasStarted: false,
 };
 
-// AI 面板元素均为静态 DOM 且脚本在 body 末尾加载，首次查询后缓存引用，避免重复 getElementById
+/**
+ * @typedef {Object} AiElements
+ * @property {HTMLElement | null} configDetails
+ * @property {HTMLSelectElement | null} providerSelect
+ * @property {HTMLElement | null} providerDescription
+ * @property {HTMLInputElement | null} baseUrlInput
+ * @property {HTMLInputElement | null} apiKeyInput
+ * @property {HTMLElement | null} apiKeyToggle
+ * @property {HTMLInputElement | null} sessionOnlyKeyCheckbox
+ * @property {HTMLInputElement | null} sanitizeSnapshotCheckbox
+ * @property {HTMLButtonElement | null} clearKeysButton
+ * @property {HTMLInputElement | null} modelInput
+ * @property {HTMLElement | null} configHint
+ * @property {HTMLButtonElement | null} startButton
+ * @property {HTMLButtonElement | null} stopButton
+ * @property {HTMLButtonElement | null} clearButton
+ * @property {HTMLButtonElement | null} exportStructuredButton
+ * @property {HTMLElement | null} messagesContainer
+ * @property {HTMLElement | null} status
+ * @property {HTMLTextAreaElement | null} userInput
+ * @property {HTMLButtonElement | null} sendButton
+ * @property {HTMLButtonElement | null} exportButton
+ */
+
+/** @type {AiElements | null} */
 let cachedAiElements = null;
+
+/**
+ * 获取缓存的 AI 面板元素引用
+ * @returns {AiElements}
+ */
 export const getAiElements = () => {
 	if (!cachedAiElements) {
 		cachedAiElements = {
 			configDetails: document.getElementById("aiConfigDetails"),
-			providerSelect: document.getElementById("aiProviderSelect"),
+			providerSelect: /** @type {HTMLSelectElement | null} */ (document.getElementById("aiProviderSelect")),
 			providerDescription: document.getElementById("aiProviderDescription"),
-			baseUrlInput: document.getElementById("aiBaseUrlInput"),
-			apiKeyInput: document.getElementById("aiApiKeyInput"),
+			baseUrlInput: /** @type {HTMLInputElement | null} */ (document.getElementById("aiBaseUrlInput")),
+			apiKeyInput: /** @type {HTMLInputElement | null} */ (document.getElementById("aiApiKeyInput")),
 			apiKeyToggle: document.getElementById("aiApiKeyToggle"),
-			sessionOnlyKeyCheckbox: document.getElementById("aiSessionOnlyKey"),
+			sessionOnlyKeyCheckbox: /** @type {HTMLInputElement | null} */ (document.getElementById("aiSessionOnlyKey")),
 			sanitizeSnapshotCheckbox: /** @type {HTMLInputElement | null} */ (document.getElementById("aiSanitizeSnapshot")),
-			clearKeysButton: document.getElementById("aiClearKeysBtn"),
-			modelInput: document.getElementById("aiModelInput"),
+			clearKeysButton: /** @type {HTMLButtonElement | null} */ (document.getElementById("aiClearKeysBtn")),
+			modelInput: /** @type {HTMLInputElement | null} */ (document.getElementById("aiModelInput")),
 			configHint: document.getElementById("aiConfigHint"),
-			startButton: document.getElementById("aiStartButton"),
-			stopButton: document.getElementById("aiStopButton"),
-			clearButton: document.getElementById("aiClearButton"),
-			exportStructuredButton: document.getElementById("aiExportStructuredButton"),
+			startButton: /** @type {HTMLButtonElement | null} */ (document.getElementById("aiStartButton")),
+			stopButton: /** @type {HTMLButtonElement | null} */ (document.getElementById("aiStopButton")),
+			clearButton: /** @type {HTMLButtonElement | null} */ (document.getElementById("aiClearButton")),
+			exportStructuredButton: /** @type {HTMLButtonElement | null} */ (
+				document.getElementById("aiExportStructuredButton")
+			),
 			messagesContainer: document.getElementById("aiChatMessages"),
 			status: document.getElementById("aiChatStatus"),
-			userInput: document.getElementById("aiUserInput"),
-			sendButton: document.getElementById("aiSendButton"),
-			exportButton: document.getElementById("aiExportButton"),
+			userInput: /** @type {HTMLTextAreaElement | null} */ (document.getElementById("aiUserInput")),
+			sendButton: /** @type {HTMLButtonElement | null} */ (document.getElementById("aiSendButton")),
+			exportButton: /** @type {HTMLButtonElement | null} */ (document.getElementById("aiExportButton")),
 		};
 	}
 	return cachedAiElements;
@@ -66,12 +99,19 @@ export const setStatusToneClass = (element, tone) => {
 	);
 };
 
+/** @type {{ key: string, tone: string, params: Record<string, any> } | null} */
+let lastConfigHintState = null;
+/** @type {{ key: string, tone: string, params: Record<string, any> } | null} */
+let lastStatusState = null;
+
 export const setAIConfigHint = (key, tone = "muted", params = {}) => {
 	const { configHint } = getAiElements();
 	if (!configHint) {
 		return;
 	}
 
+	lastConfigHintState = key ? { key, tone, params } : null;
+	configHint.dataset.i18nKey = key || "";
 	configHint.textContent = key ? translate(key, params) : "";
 	setStatusToneClass(configHint, tone);
 };
@@ -82,8 +122,22 @@ export const setAIStatus = (key, tone = "muted", params = {}) => {
 		return;
 	}
 
+	lastStatusState = key ? { key, tone, params } : null;
+	status.dataset.i18nKey = key || "";
 	status.textContent = key ? translate(key, params) : "";
 	setStatusToneClass(status, tone);
+};
+
+/**
+ * 原地切换界面语言时重译 AI 状态栏与配置提示文案
+ */
+export const refreshAIStatusLocale = () => {
+	if (lastConfigHintState) {
+		setAIConfigHint(lastConfigHintState.key, lastConfigHintState.tone, lastConfigHintState.params);
+	}
+	if (lastStatusState) {
+		setAIStatus(lastStatusState.key, lastStatusState.tone, lastStatusState.params);
+	}
 };
 
 export const canRenderMarkdown = () =>

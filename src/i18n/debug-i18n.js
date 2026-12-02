@@ -4,7 +4,7 @@ import { debugEn, debugZh } from "./debug-dict.js";
 
 /**
  * 调试页面国际化类
- * 继承基础国际化类，专门用于debug页面
+ * 继承基础国际化类，专门用于 debug 页面
  */
 class DebugI18n extends BaseI18n {
 	constructor() {
@@ -12,7 +12,7 @@ class DebugI18n extends BaseI18n {
 	}
 
 	/**
-	 * 初始化并应用翻译到DOM。
+	 * 初始化并应用翻译到 DOM。
 	 */
 	async applyTranslationsToDOM() {
 		await this.init();
@@ -20,8 +20,8 @@ class DebugI18n extends BaseI18n {
 	}
 
 	/**
-	 * 将翻译应用到DOM元素。
-	 * @private
+	 * 将翻译应用到 DOM 元素。
+	 * @protected
 	 */
 	_applyTranslations() {
 		// 声明式翻译：处理所有 data-i18n* 属性

@@ -268,11 +268,10 @@ const requestAssistantMessage = async ({ userMessage = "", firstTurn = false, sa
 		finalizeAssistantMessage(assistantMessage.id);
 		setAIStatus("ai_ready_for_followup", "success");
 	} catch (error) {
-		// 若会话已在请求期间被重置，忽略过期请求的错误状态覆写
 		if (requestToken !== activeRequestToken) {
 			return;
 		}
-		const aborted = controller.signal.aborted && error?.name !== "TimeoutError";
+		const aborted = controller?.signal?.aborted && error?.name !== "TimeoutError";
 		if (!assistantMessage.content) {
 			removeMessageById(assistantMessage.id);
 			if (firstTurn) {
@@ -350,7 +349,9 @@ export const sendFollowupMessage = async (sanitizeSnapshot) => {
 		return;
 	}
 
-	userInput.value = "";
+	if (userInput) {
+		userInput.value = "";
+	}
 	await requestAssistantMessage({ userMessage, firstTurn: false, sanitizeSnapshot });
 };
 

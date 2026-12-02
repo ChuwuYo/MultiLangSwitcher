@@ -10,9 +10,9 @@ import { setSafeErrorMessage } from "./safe-dom.js";
  * 初始化诊断信息：绑定"显示诊断信息"按钮
  */
 export const initDiagnostics = () => {
-	// 显示诊断信息
 	ResourceManager.addEventListener(document.getElementById("showDiagnosticsBtn"), "click", () => {
 		const resultElement = document.getElementById("diagnosticsResult");
+		if (!resultElement) return;
 		resultElement.textContent = debugI18n.t("collecting_diagnostics");
 		addLogMessage(debugI18n.t("try_show_diagnostics"), "info");
 
@@ -26,7 +26,6 @@ export const initDiagnostics = () => {
 			extensionIdP.textContent = `${debugI18n.t("extension_id")} ${chrome.runtime.id}`;
 			fragment.appendChild(extensionIdP);
 
-			// 获取清单文件信息
 			const manifest = chrome.runtime.getManifest();
 			const manifestTitle = document.createElement("h5");
 			manifestTitle.textContent = debugI18n.t("manifest_info");
@@ -48,7 +47,7 @@ export const initDiagnostics = () => {
 				const permissionsUl = document.createElement("ul");
 				manifest.permissions.forEach((permission) => {
 					const li = document.createElement("li");
-					li.textContent = permission;
+					li.textContent = String(permission);
 					permissionsUl.appendChild(li);
 				});
 				fragment.appendChild(permissionsUl);
@@ -58,7 +57,6 @@ export const initDiagnostics = () => {
 				fragment.appendChild(noPermissionsP);
 			}
 
-			// 检查declarativeNetRequest权限
 			const declarativeTitle = document.createElement("h5");
 			declarativeTitle.textContent = debugI18n.t("declarative_config");
 			fragment.appendChild(declarativeTitle);
@@ -68,6 +66,7 @@ export const initDiagnostics = () => {
 				manifest.permissions?.includes("declarativeNetRequestFeedback") ||
 				manifest.optional_permissions?.includes("declarativeNetRequestFeedback");
 
+			/** @type {HTMLDivElement | null} */
 			let feedbackAnchor = null;
 			if (hasDeclarativePermission) {
 				const p1 = document.createElement("p");
@@ -89,7 +88,6 @@ export const initDiagnostics = () => {
 				fragment.appendChild(p1);
 			}
 
-			// 获取存储的语言设置和自动切换状态 (移入 try 块，确保在 manifest 读取成功后执行)
 			(async () => {
 				try {
 					if (hasDeclarativePermission && hasFeedbackDeclared && feedbackAnchor) {
@@ -128,7 +126,6 @@ export const initDiagnostics = () => {
 						addLogMessage(debugI18n.t("diagnostics_no_stored_language"), "warning");
 					}
 
-					// 添加自动切换状态信息
 					const autoSwitchTitle = document.createElement("h5");
 					autoSwitchTitle.textContent = debugI18n.t("auto_switch_function");
 					fragment.appendChild(autoSwitchTitle);
@@ -143,13 +140,11 @@ export const initDiagnostics = () => {
 					statusP.appendChild(statusSpan);
 					fragment.appendChild(statusP);
 
-					// 添加到DOM
 					resultElement.innerHTML = "";
 					resultElement.appendChild(fragment);
 					addLogMessage(debugI18n.t("diagnostics_complete"), "info");
 
-					// 同步更新自动切换开关状态
-					const autoSwitchToggle = /** @type {HTMLInputElement} */ (document.getElementById("autoSwitchToggle"));
+					const autoSwitchToggle = /** @type {HTMLInputElement | null} */ (document.getElementById("autoSwitchToggle"));
 					if (autoSwitchToggle) {
 						autoSwitchToggle.checked = !!result[STORAGE_KEYS.AUTO_SWITCH_ENABLED];
 					}

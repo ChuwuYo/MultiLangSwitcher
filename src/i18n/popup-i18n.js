@@ -4,7 +4,7 @@ import { popupEn, popupZh } from "./popup-dict.js";
 
 /**
  * 弹窗页面国际化类
- * 继承基础国际化类，专门用于popup页面
+ * 继承基础国际化类，专门用于 popup 页面
  */
 class PopupI18n extends BaseI18n {
 	constructor() {
@@ -12,7 +12,7 @@ class PopupI18n extends BaseI18n {
 	}
 
 	/**
-	 * 初始化并应用翻译到DOM。
+	 * 初始化并应用翻译到 DOM。
 	 */
 	async applyTranslationsToDOM() {
 		await this.init();
@@ -20,8 +20,8 @@ class PopupI18n extends BaseI18n {
 	}
 
 	/**
-	 * 将翻译应用到DOM元素。
-	 * @private
+	 * 将翻译应用到 DOM 元素。
+	 * @protected
 	 */
 	_applyTranslations() {
 		this._applyDataAttributes();
@@ -29,55 +29,23 @@ class PopupI18n extends BaseI18n {
 		// 设置页面标题
 		document.title = this.t("extension_name");
 
-		// 状态
+		// 状态行：保留已加载的生效语言代码，若为未设置状态则切换为目标语言的 "未设置" / "Not Set"
 		const currentLangSpan = document.querySelector("#currentLanguage");
 		const currentLangText = currentLangSpan ? currentLangSpan.textContent : "";
-		const shouldKeepCurrent = currentLangText && currentLangText !== "未设置" && currentLangText !== "Not Set";
+		const notSetCandidates = new Set([
+			this.dictionaries?.en?.not_set || "Not Set",
+			this.dictionaries?.zh?.not_set || "未设置",
+		]);
+		const shouldKeepCurrent = Boolean(currentLangText && !notSetCandidates.has(currentLangText));
 
 		const statusText = document.querySelector("#statusText");
 		if (statusText) {
-			// 使用安全的DOM操作替代innerHTML
 			statusText.textContent = this.t("current_language");
 			const span = document.createElement("span");
 			span.id = "currentLanguage";
 			span.textContent = shouldKeepCurrent ? currentLangText : this.t("not_set");
 			statusText.appendChild(span);
 		}
-	}
-
-	/**
-	 * 无刷新原地切换弹窗界面语言（支持 View Transition 交叉淡化，自动尊重减弱动态偏好）
-	 * @param {string} lang - 目标语言代码 ('en' | 'zh')
-	 * @param {() => void} [onDomUpdate] - 同帧内同步动态组件文案的回调
-	 * @returns {boolean}
-	 */
-	switchLanguageInPlace(lang, onDomUpdate) {
-		if (!this.setLanguageInPlace(lang)) {
-			return false;
-		}
-
-		const applyAll = () => {
-			this._applyTranslations();
-			if (typeof onDomUpdate === "function") {
-				onDomUpdate();
-			}
-		};
-
-		const prefersReducedMotion =
-			typeof window !== "undefined" &&
-			typeof window.matchMedia === "function" &&
-			window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const docWithTransition = /** @type {Document & { startViewTransition?: (cb: () => void) => unknown }} */ (
-			document
-		);
-
-		if (!prefersReducedMotion && typeof docWithTransition.startViewTransition === "function") {
-			docWithTransition.startViewTransition(applyAll);
-		} else {
-			applyAll();
-		}
-
-		return true;
 	}
 }
 

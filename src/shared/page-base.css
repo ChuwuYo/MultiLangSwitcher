@@ -263,6 +263,13 @@ pre,
 	scrollbar-color: var(--mls-scrollbar-thumb) transparent;
 }
 
+/* 三页共享的原地语言切换轻量交叉淡化过渡（View Transitions API） */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 150ms;
+	animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

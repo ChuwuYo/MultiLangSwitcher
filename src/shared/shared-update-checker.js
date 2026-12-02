@@ -8,7 +8,7 @@ import { STORAGE_KEYS } from "./storage-keys.js";
 /**
  * 获取本地化翻译的辅助函数。
  * @param {string} key - 翻译键
- * @param {Object} [params={}] - 参数对象
+ * @param {Record<string, unknown>} [params={}] - 参数对象
  * @returns {string} 本地化的文本
  */
 const getLocalizedText = (key, params = {}) => getFallbackTranslation(key, params);
@@ -30,6 +30,8 @@ export class UpdateChecker {
 		this.apiUrl = `https://api.github.com/repos/${repoOwner}/${repoName}/releases/latest`;
 		this.cacheKey = `${STORAGE_KEYS.UPDATE_CHECKER_CACHE_PREFIX}${repoOwner}_${repoName}`;
 		this.cacheTimeout = 1 * 60 * 60 * 1000; // 1小时缓存
+		/** @type {Promise<any> | null} */
+		this._inFlightCheck = null;
 	}
 
 	/**
@@ -47,18 +49,17 @@ export class UpdateChecker {
 			return this._inFlightCheck;
 		}
 
-		const runCheck = (async () => {
+		let runCheck;
+		runCheck = (async () => {
 			try {
 				const releaseData = await this.fetchLatestRelease(signal);
 				const updateInfo = this.formatUpdateInfo(releaseData);
 				await this.saveCache(updateInfo);
 				return updateInfo;
 			} catch (error) {
-				// 如果是中止错误，直接重新抛出，由调用方（如 popup.js）处理
 				if (error.name === "AbortError") {
 					throw error;
 				}
-				// 对于其他错误，进行轻量级分类和记录
 				const message = String(error?.message || "").toLowerCase();
 				let errorType = "UNEXPECTED_ERROR";
 
@@ -84,13 +85,14 @@ export class UpdateChecker {
 
 	/**
 	 * 从 jsDelivr CDN API 获取最新版本号（作为 GitHub API 的 Fallback）
+	 * @param {AbortSignal} [signal] - 可选 AbortSignal
 	 * @returns {Promise<Object>} 兼容 GitHub API 的发布对象（含 tag_name）
 	 */
-	async fetchLatestVersionFromJsDelivr(signal = null) {
+	async fetchLatestVersionFromJsDelivr(signal = undefined) {
 		const jsDelivrUrl = `https://data.jsdelivr.com/v1/packages/gh/${this.repoOwner}/${this.repoName}`;
 
 		const controller = new AbortController();
-		const timeoutId = setTimeout(() => controller.abort(), 10000); // 10秒超时
+		const timeoutId = setTimeout(() => controller.abort(), 10000);
 		const onAbort = () => controller.abort();
 		if (signal) {
 			if (signal.aborted) {
@@ -115,7 +117,6 @@ export class UpdateChecker {
 				throw new Error("No versions found in jsDelivr response");
 			}
 
-			// 过滤出稳定版本（按 SemVer 排除所有含 '-' 的预发布版本）
 			const stableVersions = data.versions.filter(
 				(v) => typeof v?.version === "string" && !v.version.split("+")[0].includes("-"),
 			);
@@ -126,7 +127,6 @@ export class UpdateChecker {
 
 			const latestVersion = stableVersions[0].version;
 
-			// 构造一个兼容 GitHub API 格式的简化对象（使用 releases/latest 避免 v 前缀缺失导致 404）
 			return {
 				tag_name: latestVersion,
 				html_url: `https://github.com/${this.repoOwner}/${this.repoName}/releases/latest`,
@@ -152,23 +152,20 @@ export class UpdateChecker {
 	 * @param {AbortSignal} [signal] - 用于中止请求的可选 AbortSignal
 	 * @returns {Promise<Object>} 发布数据（兼容 GitHub API）
 	 */
-	async fetchLatestRelease(signal = null) {
+	async fetchLatestRelease(signal = undefined) {
 		const controller = new AbortController();
-		const timeoutId = setTimeout(() => controller.abort(), 15000); // 15秒超时
+		const timeoutId = setTimeout(() => controller.abort(), 15000);
 
 		const onAbort = () => controller.abort();
-		// 如果外部提供了 signal，监听它的 abort 事件
 		if (signal) {
 			if (signal.aborted) {
 				clearTimeout(timeoutId);
-				// 使用 DOMException 以符合 fetch 的行为
 				throw new DOMException("Request aborted", "AbortError");
 			}
 			signal.addEventListener("abort", onAbort, { once: true });
 		}
 
 		try {
-			// 先尝试官方 GitHub API（Fetch 规范禁止自定义 User-Agent，由浏览器自动附加）
 			const response = await fetch(this.apiUrl, {
 				signal: controller.signal,
 				headers: {
@@ -189,12 +186,10 @@ export class UpdateChecker {
 
 			return data;
 		} catch (error) {
-			// 如果是外部取消，直接抛出
 			if (signal?.aborted) {
 				throw new DOMException("Request aborted", "AbortError");
 			}
 
-			// GitHub API 失败，尝试 jsDelivr 作为回退
 			sendLocalizedUpdateLog("github_api_failed_trying_fallback", { error: error.message }, "warning");
 
 			try {
@@ -203,12 +198,11 @@ export class UpdateChecker {
 				if (signal?.aborted || fallbackError?.name === "AbortError") {
 					throw new DOMException("Request aborted", "AbortError");
 				}
-				// 回退也失败了，记录后抛出原始错误以保留根因
 				sendLocalizedUpdateLog("jsdelivr_fallback_failed", { error: fallbackError.message }, "error");
 				throw error;
 			}
 		} finally {
-			clearTimeout(timeoutId); // 统一在这里清理
+			clearTimeout(timeoutId);
 			signal?.removeEventListener("abort", onAbort);
 		}
 	}
@@ -222,7 +216,6 @@ export class UpdateChecker {
 		const latestVersion = releaseData.tag_name.replace(/^v/, "");
 		const isNewer = this.isNewerVersion(this.currentVersion, latestVersion);
 
-		// releaseUrl 将进入 href：仅允许 https，异常时回退到仓库 releases 页
 		let releaseUrl = `https://github.com/${this.repoOwner}/${this.repoName}/releases`;
 		try {
 			if (new URL(releaseData.html_url).protocol === "https:") {
@@ -278,7 +271,6 @@ export class UpdateChecker {
 				if (lat < curr) return false;
 			}
 
-			// 核心版本相同：按 SemVer 2.0.0 正式版高于预发布版
 			if (currParsed.pre.length > 0 && latParsed.pre.length === 0) return true;
 			if (currParsed.pre.length === 0 && latParsed.pre.length > 0) return false;
 			const preMax = Math.max(currParsed.pre.length, latParsed.pre.length);
@@ -314,7 +306,6 @@ export class UpdateChecker {
 			const cache = /** @type {{ expiry?: number, data?: any }} */ (result[this.cacheKey]);
 
 			if (cache?.expiry && Date.now() < cache.expiry) {
-				// 增加版本号校验：如果缓存中的版本与当前扩展版本不符，则缓存无效
 				if (cache.data?.currentVersion === this.currentVersion) {
 					return cache.data;
 				}

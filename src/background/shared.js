@@ -11,14 +11,12 @@ export const i18nReady = backgroundI18nReady;
 export { RULE_ID } from "../shared/dnr-rule-ids.js";
 export const DEFAULT_LANG_EN = "en-US"; // 为英文用户设置的默认语言，也用作自动切换的回退语言
 
-// 使用共享的sendDebugLog函数，但保留后台特定的日志前缀
+// 使用共享的sendDebugLog函数，但保留后台特定的日志前缀与来源标记
 export const sendBackgroundLog = (message, logType = "info") => {
-	// 假设i18n已经准备好，因为调用此函数前会确保初始化完成
 	const backgroundLabel = backgroundI18n.t("background") || "Background";
 
-	// 确保同样的消息被用于控制台日志和调试日志
 	console.log(`[${backgroundLabel} ${logType.toUpperCase()}] ${message}`);
-	sendDebugLog(`[${backgroundLabel}] ${message}`, logType);
+	sendDebugLog(`[${backgroundLabel}] ${message}`, logType, { source: "background" });
 };
 
 // 全局状态变量
@@ -45,8 +43,9 @@ export const setAutoSwitchEnabled = (value) => {
  * 当前生效语言（自动模式下为规则实际应用值），与 storage.local 中
  * 保存的"最后一次手动选择"语义不同，故写入 session 而非 local。
  * @param {boolean} autoSwitchEnabled - 自动切换是否启用
- * @param {string} currentLanguage - 当前生效的语言代码
+ * @param {string|null} currentLanguage - 当前生效的语言代码
  */
+/** @type {string | null} */
 let lastNotifiedLanguage = null;
 let notifyQueue = Promise.resolve();
 let notifySeq = 0;
@@ -60,7 +59,6 @@ export const getLastNotifiedLanguage = () => lastNotifiedLanguage;
 export const notifyPopupUIUpdate = (autoSwitchEnabled, currentLanguage) => {
 	const seq = ++notifySeq;
 	const prevNotifiedLanguage = lastNotifiedLanguage;
-	// 立即记录最新待发布值用于同步去重，并串行化写入避免乱序覆盖
 	lastNotifiedLanguage = currentLanguage;
 	notifyQueue = notifyQueue
 		.then(() =>

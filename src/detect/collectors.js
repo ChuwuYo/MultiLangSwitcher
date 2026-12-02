@@ -22,8 +22,6 @@ const getBrowserInfo = () => {
 	const variantMatch = ua.match(/\b(OPR|Edge|Edg)\/([\d.]+)/);
 	if (variantMatch != null) {
 		const browserParts = [variantMatch[1], variantMatch[2].split(".")[0]];
-		// 先精确匹配 "Edge"（EdgeHTML），再用前缀匹配兜住 "Edg"（Chromium）；
-		// 顺序不能反："Edge".startsWith("Edg") 为 true，会吞掉 Legacy 分支
 		if (browserParts[0] === "Edge") {
 			browserParts[0] = "Edge (Legacy)";
 		} else if (browserParts[0].startsWith("Edg")) {
@@ -54,7 +52,6 @@ const getBrowserInfo = () => {
  * @returns {Promise<Object|null>} 高熵值对象；API 不可用时为 null
  */
 const collectUserAgentData = async () => {
-	// @types 环境未含 UA-CH 类型，最小化声明所需形状
 	const uaData = /** @type {any} */ (navigator).userAgentData;
 	if (!uaData) {
 		return null;
@@ -200,6 +197,9 @@ export const collectCanvasFingerprintInfo = () => {
 	try {
 		const canvas = ResourceManager.createCanvasElement();
 		const ctx = canvas.getContext("2d");
+		if (!ctx) {
+			throw new Error("2D canvas context unavailable");
+		}
 		const text = "BrowserLeaks,com <canvas> 1.0";
 		ctx.textBaseline = "top";
 		ctx.font = "14px 'Arial'";
@@ -348,10 +348,6 @@ export const collectIntlInfo = () => {
 	}
 };
 
-/**
- * Locale 格式化指纹：网站通过格式化输出校验语言声明的真伪
- * @returns {Object} collator/plural/relativetime/list/segmenter 解析值与日期/数字/货币/排序样本
- */
 export const collectLocaleFormattingInfo = () => {
 	try {
 		const collator = Intl.Collator().resolvedOptions();
@@ -384,10 +380,6 @@ export const collectLocaleFormattingInfo = () => {
 	}
 };
 
-/**
- * IP 地理/时区检测：网站可经出口 IP 推断地区与时区，与系统时区对照即是泄漏点
- * 多源链式回退（均为免费无 key 的公益服务）
- */
 const IP_GEO_ENDPOINTS = [
 	{
 		url: "https://ipwhois.app/json/",
@@ -422,11 +414,10 @@ export const collectIpTimezoneInfo = async () => {
 		const controller = ResourceManager.createController();
 		const timeoutId = ResourceManager.setTimeout(() => ResourceManager.abortController(controller), 5000);
 		try {
-			const response = await fetch(endpoint.url, { signal: controller.signal, cache: "no-store" });
+			const response = await fetch(endpoint.url, { signal: controller?.signal, cache: "no-store" });
 			if (!response.ok) {
 				throw new Error(`HTTP ${response.status}`);
 			}
-			// 在读取 body 之后再通过 finally 清理定时器，确保半开响应也能按时中止
 			const data = await response.json();
 			const result = endpoint.normalize(data);
 			if (!result.timezone || result.timezone === "N/A") {
@@ -480,7 +471,6 @@ const collectWebRtcIps = async () =>
 			pc.onicecandidate = (event) => {
 				if (!event?.candidate?.candidate) return;
 
-				// 优先取 SDP candidate 第 5 字段（兼容 IPv4 与压缩格式 IPv6，跳过 *.local mDNS 占位名）
 				const rawAddr = event.candidate.address || event.candidate.candidate.split(" ")[4] || "";
 				if (!rawAddr || rawAddr.endsWith(".local")) return;
 				const isIPv4 = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(rawAddr);

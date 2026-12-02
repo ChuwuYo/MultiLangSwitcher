@@ -4,13 +4,13 @@ import { MessageTypes } from "../shared/message-types.js";
 import { ResourceManager } from "../shared/shared-resource-manager.js";
 import { getFallbackTranslation } from "../shared/shared-utils.js";
 
-// 日志功能
+/** @type {HTMLElement | null} */
 let logOutput = null;
 
 const VALID_LOG_TYPES = new Set(["info", "warning", "error", "success"]);
 const MAX_LOG_ENTRIES = 500;
 
-// 存储所有日志消息
+/** @type {Array<{ timestamp: string, message: string, logType: string }>} */
 let allLogMessages = [];
 
 const createLogElement = (logEntry) => {
@@ -61,7 +61,7 @@ const renderLogs = () => {
 	logOutput.replaceChildren(fragment);
 };
 
-// 过滤器复选框为静态元素，缓存引用避免每次渲染日志时重复查询 DOM
+/** @type {{ info: HTMLInputElement, warning: HTMLInputElement, error: HTMLInputElement, success: HTMLInputElement } | null} */
 let logFilterCheckboxes = null;
 
 /**
@@ -69,11 +69,12 @@ let logFilterCheckboxes = null;
  * @returns {string[]} - 激活的日志类型数组
  */
 const getActiveFilters = () => {
+	if (!logFilterCheckboxes) return [];
 	const filters = [];
-	if (logFilterCheckboxes.info.checked) filters.push("info");
-	if (logFilterCheckboxes.warning.checked) filters.push("warning");
-	if (logFilterCheckboxes.error.checked) filters.push("error");
-	if (logFilterCheckboxes.success.checked) filters.push("success");
+	if (logFilterCheckboxes.info?.checked) filters.push("info");
+	if (logFilterCheckboxes.warning?.checked) filters.push("warning");
+	if (logFilterCheckboxes.error?.checked) filters.push("error");
+	if (logFilterCheckboxes.success?.checked) filters.push("success");
 	return filters;
 };
 
@@ -91,29 +92,24 @@ export const initLogPanel = () => {
 		success: /** @type {HTMLInputElement} */ (document.getElementById("filterSuccess")),
 	};
 
-	// 监听来自扩展其他部分的日志消息
+	// 监听来自扩展前端页面（如 popup）的日志消息，基于结构化 source 标识忽略后台自发日志
 	ResourceManager.addMessageListener((request) => {
 		if (!request || request.type !== MessageTypes.DEBUG_LOG || typeof request.message !== "string") return;
 
-		// 过滤掉后台脚本的日志消息
-		if (!request.message.startsWith("[后台]") && !request.message.startsWith("[Background]")) {
+		if (request.source !== "background") {
 			addLogMessage(request.message, request.logType);
 		}
 	});
 
-	// 清除日志按钮功能
 	ResourceManager.addEventListener(clearLogsBtn, "click", () => {
-		allLogMessages = []; // 清空存储的日志
-		renderLogs(); // 渲染空日志列表
+		allLogMessages = [];
+		renderLogs();
 	});
 
-	// 监听过滤器变化（与 getActiveFilters 共用同一组缓存引用，保证两处覆盖的复选框一致）
 	Object.values(logFilterCheckboxes).forEach((checkbox) => {
 		ResourceManager.addEventListener(checkbox, "change", renderLogs);
 	});
 
-	// 使用通用 fallback 翻译系统，避免依赖异步加载的 debugI18n
 	addLogMessage(getFallbackTranslation("debug_log_started"), "info");
-	// 初始渲染日志 (虽然此时allLogMessages是空的)
 	renderLogs();
 };

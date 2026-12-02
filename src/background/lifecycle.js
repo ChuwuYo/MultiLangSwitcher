@@ -1,4 +1,4 @@
-// 生命周期：初始化流程、右键菜单与浏览器事件监听（启动/安装/标签页更新/挂起）
+// 生命周期：初始化流程、右键菜单与浏览器事件监听（启动/安装/标签页更新/语言同步）
 
 import { AUTO_SWITCH_RULE_ID_BASE } from "../shared/dnr-rule-ids.js";
 import { STORAGE_KEYS } from "../shared/storage-keys.js";
@@ -17,40 +17,37 @@ import {
 import { applyLanguageRulesBasedOnState, syncAutoSwitchDomainRules } from "./rule-engine.js";
 
 // 全局状态变量
-let isInitialized = false; // 初始化完成标志
-let initializationPromise = null; // 初始化Promise，防止重复执行
+let isInitialized = false;
+/** @type {Promise<void> | null} */
+let initializationPromise = null;
 
-// 右键菜单初始化标志
+// 右键菜单初始化 Promise
+/** @type {Promise<void> | null} */
 let contextMenuPromise = null;
 
 /**
  * 确保初始化已完成的守卫函数
- * @returns {Promise}
+ * @returns {Promise<void>}
  */
 export const ensureInitialized = async () => {
-	// 如果已经初始化完成，直接返回
 	if (isInitialized) {
 		return;
 	}
 
-	// 如果初始化正在进行，等待完成
 	if (initializationPromise) {
 		await initializationPromise;
 	} else {
-		// 如果尚未开始初始化，则启动初始化
 		await initialize("lazy");
 	}
 };
 
 const createContextMenusOnce = async () => {
-	// 如果已经有初始化操作在进行，等待其完成
 	if (contextMenuPromise) {
 		return contextMenuPromise;
 	}
 
-	contextMenuPromise = (async () => {
+	const promise = (async () => {
 		try {
-			// 确保 i18n 初始化完成
 			await i18nReady;
 
 			if (chrome.contextMenus && typeof chrome.contextMenus.removeAll === "function") {
@@ -71,7 +68,6 @@ const createContextMenusOnce = async () => {
 				);
 			}
 
-			// 创建菜单项 - 使用国际化标题
 			const createContextMenu = (options) => {
 				return /** @type {Promise<void>} */ (
 					new Promise((resolve, reject) => {
@@ -103,14 +99,66 @@ const createContextMenusOnce = async () => {
 
 			sendBackgroundLog(backgroundI18n.t("context_menus_created"), "info");
 		} catch (error) {
-			// 记录错误
 			sendBackgroundLog(`${backgroundI18n.t("create_context_menus_failed")}: ${error.message}`, "error");
-			contextMenuPromise = null; // 失败时允许重试
+			contextMenuPromise = null;
 			throw error;
 		}
 	})();
 
-	return contextMenuPromise;
+	contextMenuPromise = promise;
+	return promise;
+};
+
+/**
+ * 动态刷新右键菜单标题（当用户在前端页面切换界面语言时实时同步）
+ */
+const refreshContextMenuTitles = async () => {
+	await i18nReady;
+	if (!chrome.contextMenus?.update) return;
+
+	const updateMenuTitle = (id, title) =>
+		new Promise((resolve) => {
+			try {
+				chrome.contextMenus.update(id, { title }, () => {
+					resolve(!chrome.runtime?.lastError);
+				});
+			} catch (_error) {
+				resolve(false);
+			}
+		});
+
+	const [detectUpdated, debugUpdated] = await Promise.all([
+		updateMenuTitle("open-detect-page", backgroundI18n.t("menu_detection_page") || "Detection Page"),
+		updateMenuTitle("open-debug-page", backgroundI18n.t("menu_debug_page") || "Debug Page"),
+	]);
+
+	if (!detectUpdated || !debugUpdated) {
+		contextMenuPromise = null;
+		await createContextMenusOnce().catch(() => {});
+	}
+};
+
+/**
+ * 解析当前活动 HTTP(S) 标签页在自动切换模式下对应的展示语言
+ * @returns {Promise<string>}
+ */
+export const resolveActiveTabAutoSwitchLanguage = async () => {
+	try {
+		if (typeof chrome !== "undefined" && typeof chrome.tabs?.query === "function") {
+			const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+			const activeTab = Array.isArray(tabs) ? tabs[0] : null;
+			if (activeTab?.url?.startsWith("http") && !activeTab.incognito) {
+				const hostname = new URL(activeTab.url).hostname.toLowerCase();
+				const matchedLanguage = await domainRulesManager.getLanguageForDomain(hostname);
+				if (typeof matchedLanguage === "string" && matchedLanguage) {
+					return matchedLanguage;
+				}
+			}
+		}
+	} catch (_error) {
+		// 查询活动标签页失败时安全回退至默认语言
+	}
+	return DEFAULT_LANG_EN;
 };
 
 chrome.contextMenus.onClicked.addListener((info, _tab) => {
@@ -132,7 +180,6 @@ chrome.runtime.onStartup.addListener(() => {
 // 在扩展安装或更新时初始化
 chrome.runtime.onInstalled.addListener(async (details) => {
 	try {
-		// 安装时的所有初始化操作集中在一起，未来如果有其他安装时操作，直接加在这里
 		await createContextMenusOnce();
 		await initialize(details.reason);
 	} catch (error) {
@@ -142,15 +189,15 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 
 /**
  * 执行核心初始化逻辑
- * @param {string} reason - 初始化的原因 (e.g., 'install', 'update', 'startup')
+ * @param {string} reason - 初始化的原因 (e.g., 'install', 'update', 'startup', 'lazy')
  */
 const performInitialization = async (reason) => {
 	try {
-		// 0. 等待所有i18n模块准备就绪
+		// 0. 等待 i18n 模块准备就绪（已完成 chrome.storage.local 的 appLang 同步）
 		await i18nReady;
 		sendBackgroundLog(backgroundI18n.t("initializing_state", { reason }), "info");
 
-		// 1. 初始化域名规则管理器 (现在直接加载)
+		// 1. 初始化域名规则管理器
 		await domainRulesManager.loadRules();
 		sendBackgroundLog(backgroundI18n.t("domain_rules_loaded"), "info");
 
@@ -158,12 +205,13 @@ const performInitialization = async (reason) => {
 		const result = /** @type {Record<string, any>} */ (
 			await chrome.storage.local.get([STORAGE_KEYS.CURRENT_LANGUAGE, STORAGE_KEYS.AUTO_SWITCH_ENABLED])
 		);
-		setAutoSwitchEnabled(result.autoSwitchEnabled === true); // 未显式开启过则默认为 false
+		setAutoSwitchEnabled(result.autoSwitchEnabled === true);
 		sendBackgroundLog(`${backgroundI18n.t("loaded_auto_switch_status")}: ${getAutoSwitchEnabled()}`, "info");
 
 		// 3. 区分 Service Worker 懒唤醒与正式启动/安装：动态规则在 SW 休眠期间持久化，
 		//    懒唤醒时仅在规则缺失时重建，且不覆写已有的会话 UI 状态
 		if (reason === "lazy") {
+			refreshContextMenuTitles().catch(() => {});
 			const existingRules = await chrome.declarativeNetRequest.getDynamicRules();
 			const hasFallbackRule = existingRules.some((rule) => rule.id === RULE_ID);
 			const hasAutoSwitchRules = existingRules.some((rule) => rule.id >= AUTO_SWITCH_RULE_ID_BASE);
@@ -177,17 +225,20 @@ const performInitialization = async (reason) => {
 				await chrome.storage.session.get([STORAGE_KEYS.UI_STATE])
 			);
 			if (!sessionData[STORAGE_KEYS.UI_STATE]) {
-				const lang = getAutoSwitchEnabled() ? DEFAULT_LANG_EN : result.currentLanguage || DEFAULT_LANG_EN;
+				const lang = getAutoSwitchEnabled()
+					? await resolveActiveTabAutoSwitchLanguage()
+					: result.currentLanguage || DEFAULT_LANG_EN;
 				notifyPopupUIUpdate(getAutoSwitchEnabled(), lang);
 			}
 		} else {
 			await applyLanguageRulesBasedOnState(result.currentLanguage);
-			const lang = getAutoSwitchEnabled() ? DEFAULT_LANG_EN : result.currentLanguage || DEFAULT_LANG_EN;
+			const lang = getAutoSwitchEnabled()
+				? await resolveActiveTabAutoSwitchLanguage()
+				: result.currentLanguage || DEFAULT_LANG_EN;
 			notifyPopupUIUpdate(getAutoSwitchEnabled(), lang);
 		}
 		sendBackgroundLog(backgroundI18n.t("initialization_complete"), "success");
 	} catch (error) {
-		// 瞬时异常时绝不抹除用户在 chrome.storage.local 中的配置，仅向上抛错由调用方重试
 		sendBackgroundLog(backgroundI18n.t("initialization_failed", { message: error?.message || String(error) }), "error");
 		throw error;
 	}
@@ -202,23 +253,25 @@ let fullReconcileDone = false;
 
 const initialize = (reason) => {
 	if (initializationPromise) {
-		// 若先前只是 lazy 唤醒，install/startup 仍需在之后执行一次全量规则对账
 		if (reason !== "lazy" && !fullReconcileDone) {
 			const prevPromise = initializationPromise;
-			initializationPromise = (async () => {
+			const chainedPromise = (async () => {
 				await prevPromise.catch(() => {});
 				await performInitialization(reason);
 				isInitialized = true;
 				fullReconcileDone = true;
 			})();
-			initializationPromise.catch(() => {
-				initializationPromise = null;
+			initializationPromise = chainedPromise;
+			chainedPromise.catch(() => {
+				if (initializationPromise === chainedPromise) {
+					initializationPromise = null;
+				}
 			});
 		}
 		return initializationPromise;
 	}
 
-	initializationPromise = (async () => {
+	const promise = (async () => {
 		try {
 			await performInitialization(reason);
 			isInitialized = true;
@@ -228,11 +281,12 @@ const initialize = (reason) => {
 		} catch (error) {
 			initializationPromise = null;
 			isInitialized = false;
-			throw error; // 重新抛出错误，让调用者知道初始化失败
+			throw error;
 		}
 	})();
 
-	return initializationPromise;
+	initializationPromise = promise;
+	return promise;
 };
 
 let activeTabSyncSeq = 0;
@@ -292,16 +346,30 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 	}
 });
 
-// 手动注入的自定义域名规则变化时，确保已初始化后再重建自动切换规则
+// 监听存储变更：响应界面语言切换（实时更新 Service Worker 字典与右键菜单）及自定义域名规则变化
 chrome.storage.onChanged.addListener(async (changes, areaName) => {
-	if (areaName !== "local" || !changes[STORAGE_KEYS.CUSTOM_DOMAIN_RULES]) {
+	if (areaName !== "local") {
 		return;
 	}
-	try {
-		await ensureInitialized();
-		if (!getAutoSwitchEnabled()) return;
-		await syncAutoSwitchDomainRules(true);
-	} catch (error) {
-		sendBackgroundLog(`${backgroundI18n.t("update_rules_failed")}: ${error.message}`, "error");
+
+	if (changes[STORAGE_KEYS.APP_LANG]?.newValue) {
+		try {
+			await i18nReady;
+			const nextLang = String(changes[STORAGE_KEYS.APP_LANG].newValue);
+			if (backgroundI18n.setLanguageInPlace(nextLang, { persist: false })) {
+				await refreshContextMenuTitles();
+				sendBackgroundLog(backgroundI18n.t("ui_language_updated", { language: backgroundI18n.currentLang }), "info");
+			}
+		} catch (_error) {}
+	}
+
+	if (changes[STORAGE_KEYS.CUSTOM_DOMAIN_RULES]) {
+		try {
+			await ensureInitialized();
+			if (!getAutoSwitchEnabled()) return;
+			await syncAutoSwitchDomainRules(true);
+		} catch (error) {
+			sendBackgroundLog(`${backgroundI18n.t("update_rules_failed")}: ${error.message}`, "error");
+		}
 	}
 });

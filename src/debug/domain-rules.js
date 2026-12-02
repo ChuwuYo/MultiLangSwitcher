@@ -11,13 +11,12 @@ import { setSafeErrorMessage } from "./safe-dom.js";
  * 初始化域名映射规则视图：绑定"显示域名规则"按钮
  */
 export const initDomainRules = () => {
-	// 显示域名映射规则
 	ResourceManager.addEventListener(document.getElementById("showDomainRulesBtn"), "click", () => {
 		const resultElement = document.getElementById("domainRulesResult");
+		if (!resultElement) return;
 		resultElement.textContent = debugI18n.t("getting_domain_rules");
 		addLogMessage(debugI18n.t("try_get_domain_rules"), "info");
 
-		// 从 background.js 获取域名映射规则
 		(async () => {
 			try {
 				const response = await requestBackground(MessageTypes.GET_DOMAIN_RULES);
@@ -33,7 +32,6 @@ export const initDomainRules = () => {
 					title.textContent = debugI18n.t("domain_language_mapping");
 					fragment.appendChild(title);
 
-					// 按类别组织规则
 					const categories = {
 						[debugI18n.t("second_level_domain")]: {},
 						[debugI18n.t("asia")]: {},
@@ -45,7 +43,6 @@ export const initDomainRules = () => {
 						[debugI18n.t("other")]: {},
 					};
 
-					// 对规则进行分类（基于domain-rules.json中实际存在的域名）
 					Object.keys(rules).forEach((domain) => {
 						const language = rules[domain];
 
@@ -113,7 +110,6 @@ export const initDomainRules = () => {
 						}
 					});
 
-					// 生成DOM（只显示有规则的分类）
 					Object.keys(categories).forEach((category) => {
 						const categoryRules = categories[category];
 						const sortedDomains = Object.keys(categoryRules).sort();

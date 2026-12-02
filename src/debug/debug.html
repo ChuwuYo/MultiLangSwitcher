@@ -215,17 +215,17 @@
       <!-- 域名匹配缓存管理卡片 -->
       <div class="col-md-6">
         <div class="debug-section">
-          <h4 id="cacheManagementTitle"></h4>
-          <p class="text-muted" id="cacheManagementDesc"></p>
+          <h4 id="cacheManagementTitle" data-i18n="cache_management_title"></h4>
+          <p class="text-muted" id="cacheManagementDesc" data-i18n="cache_management_desc"></p>
 
           <!-- 缓存统计显示 -->
           <div class="mb-3">
-            <h6 id="cacheStatsTitle"></h6>
+            <h6 id="cacheStatsTitle" data-i18n="cache_stats_title"></h6>
             <div id="cacheStatsDisplay" class="cache-stats-container">
               <div class="row g-2">
                 <div class="col-6">
                   <div class="cache-stat-item">
-                    <small class="text-muted" id="domainCacheLabel"></small>
+                    <small class="text-muted" id="domainCacheLabel" data-i18n="domain_cache_label"></small>
                     <div class="d-flex align-items-center">
                       <span id="domainCacheSize" class="cache-size">-</span>
                       <span class="cache-hit-rate ms-2" id="domainCacheHitRate">(-)</span>
@@ -238,10 +238,10 @@
 
           <!-- 缓存测试 -->
           <form id="testDomainForm" class="mb-3">
-            <label for="testDomainInput" class="form-label" id="testDomainLabel"></label>
+            <label for="testDomainInput" class="form-label" id="testDomainLabel" data-i18n="test_domain_label"></label>
             <div class="input-group">
               <input type="text" class="form-control form-control-sm" id="testDomainInput" placeholder="example.com">
-              <button type="submit" id="testDomainBtn" class="btn btn-outline-success btn-sm"></button>
+              <button type="submit" id="testDomainBtn" class="btn btn-outline-success btn-sm" data-i18n="test_domain_btn"></button>
             </div>
           </form>
 
@@ -250,15 +250,15 @@
             <div class="d-grid gap-2">
               <div class="row g-2">
                 <div class="col-12">
-                  <button id="refreshCacheStatsBtn" class="btn btn-info btn-sm w-100"></button>
+                  <button type="button" id="refreshCacheStatsBtn" class="btn btn-info btn-sm w-100" data-i18n="refresh_cache_stats"></button>
                 </div>
               </div>
               <div class="row g-2">
                 <div class="col-12">
-                  <button id="clearDomainCacheBtn" class="btn btn-warning btn-sm w-100"></button>
+                  <button type="button" id="clearDomainCacheBtn" class="btn btn-warning btn-sm w-100" data-i18n="clear_domain_cache"></button>
                 </div>
               </div>
-              <button id="resetCacheStatsBtn" class="btn btn-secondary btn-sm w-100"></button>
+              <button type="button" id="resetCacheStatsBtn" class="btn btn-secondary btn-sm w-100" data-i18n="reset_cache_stats"></button>
             </div>
           </div>
 
@@ -314,7 +314,7 @@
     <div class="debug-section mt-4">
       <h4 id="diagnosticsTitle" data-i18n="diagnostics"></h4>
       <p class="text-muted" id="diagnosticsDesc" data-i18n="diagnostics_desc"></p>
-      <button id="showDiagnosticsBtn" class="btn btn-info" data-i18n="show_diagnostics"></button>
+      <button type="button" id="showDiagnosticsBtn" class="btn btn-info" data-i18n="show_diagnostics"></button>
       <div id="diagnosticsResult" class="debug-result" data-i18n="click_view_diagnostics"></div>
     </div>
 
@@ -327,7 +327,7 @@
         <label class="form-check-label" for="autoSwitchToggle" id="enableAutoSwitchLabel"
           data-i18n="enable_auto_switch"></label>
       </div>
-      <button id="showDomainRulesBtn" class="btn btn-outline-primary" data-i18n="show_domain_rules"></button>
+      <button type="button" id="showDomainRulesBtn" class="btn btn-outline-primary" data-i18n="show_domain_rules"></button>
       <div id="domainRulesResult" class="debug-result" data-i18n="click_view_domain_rules"></div>
     </div>
     <!-- 自动切换功能控制结束 -->

@@ -1,7 +1,11 @@
 // shared/language-picker.js - 共享可搜索浮层语言选择器（Popup 与 Debug 共用）
 // 以渐进增强方式挂载在原生 <select> 上，保持 <select> 为唯一状态真相源
 
-import { filterLanguageOptions, formatLanguageOption } from "./shared-language-options.js";
+import {
+	filterLanguageOptions,
+	formatLanguageOption,
+	refreshCustomLanguageOptionLabels,
+} from "./shared-language-options.js";
 import { ResourceManager } from "./shared-resource-manager.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -301,7 +305,6 @@ const createPickerInstance = (selectElement, options = {}) => {
 
 	const open = () => {
 		if (isOpen || triggerBtn.disabled) return;
-		// 关闭页面上其他已展开的选择器
 		for (const other of activePickers) {
 			if (other !== instance) other.close(false);
 		}
@@ -312,7 +315,6 @@ const createPickerInstance = (selectElement, options = {}) => {
 		renderList("");
 		menu.classList.remove("d-none");
 		triggerBtn.setAttribute("aria-expanded", "true");
-		// 用户主动展开浮层后聚焦内部搜索框，方便直接打字筛选（页面加载时不抢焦点）
 		searchInput.focus({ preventScroll: true });
 		scrollActiveIntoView();
 	};
@@ -327,7 +329,6 @@ const createPickerInstance = (selectElement, options = {}) => {
 		}
 	};
 
-	// --- 事件绑定（统一经由 ResourceManager 管理，页面卸载自动清理） ---
 	ResourceManager.addEventListener(triggerBtn, "click", () => {
 		if (isOpen) {
 			close(true);
@@ -407,6 +408,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 		if (typeof labels.placeholderText === "string") {
 			placeholderText = labels.placeholderText;
 		}
+		refreshCustomLanguageOptionLabels(selectElement);
 		sync();
 	};
 

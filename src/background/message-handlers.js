@@ -21,7 +21,7 @@ import {
 	syncAutoSwitchDomainRules,
 	updateHeaderRules,
 } from "./rule-engine.js";
-import { ensureInitialized } from "./lifecycle.js";
+import { ensureInitialized, resolveActiveTabAutoSwitchLanguage } from "./lifecycle.js";
 
 /**
  * 处理更新规则请求
@@ -53,7 +53,6 @@ const handleUpdateRulesRequest = async (request) => {
 		}
 		return { changed: result.changed, language: result.language };
 	} catch (error) {
-		// 记录错误日志并重新抛出，让上层统一处理
 		const errorMessage = error?.message || String(error);
 		sendBackgroundLog(`${backgroundI18n.t("rules_update_failed")}: ${errorMessage}`, "error");
 		throw error;
@@ -99,7 +98,9 @@ const handleAutoSwitchToggleRequest = (request) =>
 
 			await applyLanguageRulesBasedOnState(storedLanguage);
 
-			const currentEffectiveLanguage = nextEnabled ? DEFAULT_LANG_EN : storedLanguage || DEFAULT_LANG_EN;
+			const currentEffectiveLanguage = nextEnabled
+				? await resolveActiveTabAutoSwitchLanguage()
+				: storedLanguage || DEFAULT_LANG_EN;
 			notifyPopupUIUpdate(nextEnabled, currentEffectiveLanguage);
 			return { autoSwitchEnabled: nextEnabled, currentLanguage: currentEffectiveLanguage };
 		} catch (error) {
@@ -116,14 +117,12 @@ const handleAutoSwitchToggleRequest = (request) =>
  * 处理获取当前语言请求
  */
 const handleGetCurrentLangRequest = async () => {
-	// 两个读取无数据依赖，并行执行避免串行等待两次 IPC 往返
 	const [actualCurrentLang, result, sessionState] = await Promise.all([
 		getCurrentAcceptLanguageHeader(),
 		chrome.storage.local.get([STORAGE_KEYS.CURRENT_LANGUAGE, STORAGE_KEYS.AUTO_SWITCH_ENABLED]),
 		chrome.storage.session.get([STORAGE_KEYS.UI_STATE]),
 	]);
 	const isAutoSwitchEnabled = !!result.autoSwitchEnabled;
-	// 自动切换时 RULE_ID 只是回退值，popup 应显示最近访问站点对应的语言
 	const autoSwitchLanguage = isAutoSwitchEnabled
 		? /** @type {Record<string, any>} */ (sessionState)[STORAGE_KEYS.UI_STATE]?.currentLanguage
 		: null;
@@ -194,10 +193,7 @@ const getCombinedDomainStats = () => {
  */
 const handleGetCacheStatsRequest = async () => {
 	try {
-		// 确保域名规则管理器已加载
 		await domainRulesManager.loadRules();
-
-		// 获取并合并缓存统计信息和规则统计信息
 		const combinedStats = getCombinedDomainStats();
 
 		sendBackgroundLog(`${backgroundI18n.t("cache_stats_requested")}: ${JSON.stringify(combinedStats)}`, "info");
@@ -223,20 +219,16 @@ const handleTestDomainCacheRequest = async (request) => {
 
 		sendBackgroundLog(backgroundI18n.t("testing_domain_cache", { domain }), "info");
 
-		// 确保域名规则管理器已加载
 		await domainRulesManager.loadRules();
 
-		// 直接使用 domainRulesManager 规范化查找返回的真实缓存命中状态
 		const lookupResult = await domainRulesManager.lookupDomainWithCacheStatus(domain);
 		const fromCache = lookupResult.fromCache;
 		let language = lookupResult.language;
 		let isUsingFallback = false;
 
-		// 如果没有找到匹配规则，使用回退策略
 		if (!language) {
 			isUsingFallback = true;
 
-			// 策略1: 检查当前活动的规则
 			try {
 				const currentLang = await getCurrentAcceptLanguageHeader();
 				if (currentLang) {
@@ -246,7 +238,6 @@ const handleTestDomainCacheRequest = async (request) => {
 				sendBackgroundLog(`Failed to check active rules: ${error.message}`, "error");
 			}
 
-			// 策略2: 如果还没有找到，检查存储的当前语言设置
 			if (!language) {
 				try {
 					const result = /** @type {Record<string, any>} */ (
@@ -261,13 +252,11 @@ const handleTestDomainCacheRequest = async (request) => {
 				}
 			}
 
-			// 策略3: 最后的回退，使用默认语言
 			if (!language) {
 				language = DEFAULT_LANG_EN;
 			}
 		}
 
-		// 获取更新后的缓存统计
 		const combinedStats = getCombinedDomainStats();
 
 		const cacheStatus = fromCache ? backgroundI18n.t("cached") : backgroundI18n.t("new");
@@ -299,22 +288,20 @@ const handleTestDomainCacheRequest = async (request) => {
 /**
  * 通用缓存操作处理辅助函数
  * @param {Function} operation - 要执行的操作函数
- * @param {Object} logMessages - 日志消息对象
+ * @param {{ startKey: string, successKey: string, failKey: string }} logKeys - 日志翻译键对象（按需实时求值以跟随当前语言）
  */
-const handleCacheOperation = async (operation, logMessages) => {
+const handleCacheOperation = async (operation, logKeys) => {
 	try {
-		sendBackgroundLog(logMessages.start, "info");
+		sendBackgroundLog(backgroundI18n.t(logKeys.startKey), "info");
 
-		// 执行具体操作
 		await operation();
 
-		// 获取更新后的统计信息
 		const combinedStats = getCombinedDomainStats();
 
-		sendBackgroundLog(logMessages.success, "success");
+		sendBackgroundLog(backgroundI18n.t(logKeys.successKey), "success");
 		return { stats: combinedStats };
 	} catch (error) {
-		const errorMessage = `${logMessages.fail}: ${error?.message || String(error)}`;
+		const errorMessage = `${backgroundI18n.t(logKeys.failKey)}: ${error?.message || String(error)}`;
 		sendBackgroundLog(errorMessage, "error");
 		throw error;
 	}
@@ -325,9 +312,9 @@ const handleCacheOperation = async (operation, logMessages) => {
  */
 const handleClearCacheRequest = () =>
 	handleCacheOperation(() => domainRulesManager.clearCache(), {
-		start: backgroundI18n.t("clearing_cache"),
-		success: backgroundI18n.t("cache_cleared_successfully"),
-		fail: backgroundI18n.t("clear_cache_failed"),
+		startKey: "clearing_cache",
+		successKey: "cache_cleared_successfully",
+		failKey: "clear_cache_failed",
 	});
 
 /**
@@ -335,9 +322,9 @@ const handleClearCacheRequest = () =>
  */
 const handleResetCacheStatsRequest = () =>
 	handleCacheOperation(() => domainRulesManager.resetCacheStats(), {
-		start: backgroundI18n.t("resetting_cache_stats"),
-		success: backgroundI18n.t("cache_stats_reset_successfully"),
-		fail: backgroundI18n.t("reset_cache_stats_failed"),
+		startKey: "resetting_cache_stats",
+		successKey: "cache_stats_reset_successfully",
+		failKey: "reset_cache_stats_failed",
 	});
 
 /**
@@ -347,21 +334,17 @@ const handleResetCacheStatsRequest = () =>
  * @param {Function} responders.sendErr - 统一失败响应
  */
 export const setupMessageListener = ({ sendOk, sendErr }) => {
-	// 监听来自 popup 或 debug 页面的消息
 	chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-		// content script 的消息 sender.id 也是本扩展，只能靠 sender.url 区分；只放行扩展自身页面
 		if (sender?.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(""))) {
 			return false;
 		}
 		(async () => {
 			try {
-				// 统一消息处理入口：所有分支只返回数据或抛错，最终由 sendOk/sendErr 统一响应
 				const type = request?.type;
 				if (!type) {
 					throw new Error("Invalid message type");
 				}
 
-				// 调试日志属于广播消息：后台无需参与业务处理，避免触发 unknown type 报错/噪音
 				if (type === MessageTypes.DEBUG_LOG) {
 					sendOk(sendResponse, {});
 					return;

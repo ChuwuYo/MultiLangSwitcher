@@ -22,22 +22,24 @@ const createResourceManager = () => {
 		trackedTimers.delete(id);
 	};
 
+	/**
+	 * @param {AbortController | null | undefined} controller
+	 * @returns {AbortController}
+	 */
 	const addController = (controller) => {
-		if (controller) {
-			if (controller.signal?.aborted) {
-				return controller;
-			}
-			trackedControllers.add(controller);
-			controller.signal?.addEventListener?.(
-				"abort",
-				() => {
-					trackedControllers.delete(controller);
-				},
-				{ once: true },
-			);
-			return controller;
+		const target = controller || new AbortController();
+		if (target.signal?.aborted) {
+			return target;
 		}
-		return null;
+		trackedControllers.add(target);
+		target.signal?.addEventListener?.(
+			"abort",
+			() => {
+				trackedControllers.delete(target);
+			},
+			{ once: true },
+		);
+		return target;
 	};
 
 	const createController = () => addController(new AbortController());
@@ -77,7 +79,6 @@ const createResourceManager = () => {
 		const peerConnection = new RTCPeerConnectionClass(configuration);
 		trackedPeerConnections.add(peerConnection);
 
-		// 添加自动清理
 		peerConnection.addEventListener("connectionstatechange", () => {
 			if (peerConnection.connectionState === "closed" || peerConnection.connectionState === "failed") {
 				trackedPeerConnections.delete(peerConnection);
@@ -98,7 +99,6 @@ const createResourceManager = () => {
 		}
 	};
 
-	// 页面特有资源创建方法 - 用于指纹检测
 	const createCanvasElement = () => {
 		if (typeof document !== "undefined") {
 			return document.createElement("canvas");
@@ -106,10 +106,7 @@ const createResourceManager = () => {
 		throw new Error("Canvas creation not supported in this environment");
 	};
 
-	// 创建离线音频上下文 - 用于音频指纹检测
 	const createOfflineAudioContext = (numberOfChannels, length, sampleRate) => {
-		// 安全地检查 OfflineAudioContext 是否可用（在 service worker 中不可用）
-		// 支持标准 API 和 webkit 前缀版本
 		if (typeof window === "undefined") {
 			throw new Error("OfflineAudioContext not supported");
 		}
@@ -121,16 +118,13 @@ const createResourceManager = () => {
 		return new OfflineAudioContext(numberOfChannels, length, sampleRate);
 	};
 
-	// 清理方法 - 仅清理确实需要手动清理的资源
 	const cleanup = () => {
-		// 清理定时器
 		trackedTimers.forEach((id) => {
 			clearTimeout(id);
 			clearInterval(id);
 		});
 		trackedTimers.clear();
 
-		// 清理控制器
 		trackedControllers.forEach((controller) => {
 			if (typeof controller.abort === "function" && (!controller.signal || !controller.signal.aborted)) {
 				try {
@@ -142,7 +136,6 @@ const createResourceManager = () => {
 		});
 		trackedControllers.clear();
 
-		// 清理 RTCPeerConnection
 		trackedPeerConnections.forEach((peerConnection) => {
 			if (typeof peerConnection.close === "function") {
 				try {
@@ -156,7 +149,6 @@ const createResourceManager = () => {
 	};
 
 	return {
-		// 定时器管理 - 跟踪需要手动清理的定时器（触发后自动移除，避免长期驻留泄漏）
 		setTimeout: (callback, delay, ...args) => {
 			const timerId = setTimeout(() => {
 				trackedTimers.delete(timerId);
@@ -168,27 +160,28 @@ const createResourceManager = () => {
 		clearTimeout: (id) => clearTimer(id),
 		clearInterval: (id) => clearTimer(id),
 
-		// 向后兼容方法 - 确保资源被正确跟踪
 		addTimer: (timerId) => trackTimer(timerId),
 		addController,
 		createController,
 		createAbortController: createController,
 		abortController,
 
-		// RTCPeerConnection 管理 - 需要手动关闭
 		createRTCPeerConnection,
 		closeRTCPeerConnection,
 
-		// 事件监听器管理 - 依赖浏览器自动清理，仅提供统一接口
-		addEventListener: (element, event, handler, options = null) => {
+		/**
+		 * @param {EventTarget | null | undefined} element
+		 * @param {string} event
+		 * @param {EventListenerOrEventListenerObject | ((event: any) => any)} handler
+		 * @param {boolean | AddEventListenerOptions} [options]
+		 */
+		addEventListener: (element, event, handler, options = undefined) => {
 			if (element && typeof element.addEventListener === "function") {
-				element.addEventListener(event, handler, options);
+				element.addEventListener(event, /** @type {EventListenerOrEventListenerObject} */ (handler), options);
 			}
-			// 不再跟踪，因为浏览器会自动清理
 			return null;
 		},
 
-		// 消息监听器管理 - 依赖浏览器自动清理，仅提供兼容性接口
 		addMessageListener: (callback) => {
 			if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage) {
 				chrome.runtime.onMessage.addListener(callback);

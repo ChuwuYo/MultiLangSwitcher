@@ -2,6 +2,8 @@
  * 共享的语言选项列表与模糊搜索工具
  * 包含常用的语言代码、清晰展示名、兼容标签及多语种搜索关键词
  */
+import { detectCurrentLanguage } from "./shared-utils.js";
+
 export const LANGUAGE_OPTIONS = [
 	// 中文圈
 	{
@@ -368,16 +370,15 @@ export const LANGUAGE_OPTIONS = [
 
 const LANGUAGE_OPTION_BY_VALUE = new Map(LANGUAGE_OPTIONS.map((opt) => [opt.value, opt]));
 
-// 缓存生成的HTML，避免重复计算
+/** @type {string | null} */
 let cachedLanguageOptionsHTML = null;
 
 /**
  * 生成语言选项HTML字符串
- * @param {string|null} selectedValue - 选中的语言值，为null时不选中任何选项
+ * @param {string|null} [selectedValue=null] - 选中的语言值，为null时不选中任何选项
  * @returns {string} 生成的option元素HTML字符串
  */
 export const generateLanguageOptions = (selectedValue = null) => {
-	// 早期返回 - 如果没有选中值且已有缓存，直接返回缓存结果
 	if (!selectedValue && cachedLanguageOptionsHTML) {
 		return cachedLanguageOptionsHTML;
 	}
@@ -387,7 +388,6 @@ export const generateLanguageOptions = (selectedValue = null) => {
 		return `<option value="${option.value}"${selected}>${option.label}</option>`;
 	}).join("");
 
-	// 只在没有选中值时进行缓存
 	if (!selectedValue) {
 		cachedLanguageOptionsHTML = html;
 	}
@@ -406,9 +406,12 @@ export const normalizeLanguageOptionValue = (value) => {
 	return Object.hasOwn(LEGACY_LANGUAGE_CODE_MAP, trimmed) ? LEGACY_LANGUAGE_CODE_MAP[trimmed] : trimmed;
 };
 
-const getDefaultCustomSuffix = () => {
-	const lang = typeof navigator !== "undefined" ? String(navigator.language || "").toLowerCase() : "";
-	return lang.startsWith("zh") ? "自定义" : "Custom";
+/**
+ * 根据扩展当前界面语言返回自定义语言选项后缀（避免误读浏览器 navigator.language 造成中英混杂）
+ * @returns {"自定义" | "Custom"}
+ */
+export const getDefaultCustomSuffix = () => {
+	return detectCurrentLanguage() === "zh" ? "自定义" : "Custom";
 };
 
 /**
@@ -583,7 +586,6 @@ const scoreSingleToken = (option, rawToken) => {
 		const nameSeq = matchSubsequenceIndices(option.name, compactToken);
 		if (nameSeq) {
 			const span = nameSeq[nameSeq.length - 1] - nameSeq[0] + 1;
-			// 仅接受紧密度合理的子序列，防止长字符串跨太多字符误命中
 			if (span <= compactToken.length * 3 + 2) {
 				return {
 					score: 200 + Math.max(0, 30 - (span - compactToken.length) * 4),
@@ -686,20 +688,32 @@ export const filterLanguageOptions = (options, rawQuery) => {
 };
 
 /**
+ * 刷新下拉列表中动态自定义语言项的后缀文案（随界面语言无刷新切换同步 "自定义" / "Custom"）
+ * @param {HTMLSelectElement | null} selectElement
+ */
+export const refreshCustomLanguageOptionLabels = (selectElement) => {
+	if (!selectElement) return;
+	const suffix = getDefaultCustomSuffix();
+	for (const option of Array.from(selectElement.options)) {
+		if (!LANGUAGE_OPTION_BY_VALUE.has(option.value) && option.value) {
+			option.textContent = `${option.value} (${suffix})`;
+		}
+	}
+};
+
+/**
  * 填充语言选择框元素
  * @param {HTMLSelectElement} selectElement - 要填充的select元素
- * @param {string|null} selectedValue - 要选中的语言值
+ * @param {string|null} [selectedValue=null] - 要选中的语言值
  * @param {string|null} [customSuffix=null] - 自定义选项后缀
  */
 export const populateLanguageSelect = (selectElement, selectedValue = null, customSuffix = null) => {
-	// 验证必需参数和类型
 	if (!selectElement || !(selectElement instanceof HTMLElement)) return;
 
 	const normalizedValue = selectedValue ? normalizeLanguageOptionValue(selectedValue) : null;
 	selectElement.innerHTML = generateLanguageOptions(normalizedValue);
 
-	// 如果指定了选中值但在预定义选项中没有找到，添加自定义选项
-	if (normalizedValue && !LANGUAGE_OPTIONS.find((opt) => opt.value === normalizedValue)) {
+	if (normalizedValue && !LANGUAGE_OPTION_BY_VALUE.has(normalizedValue)) {
 		const customOption = document.createElement("option");
 		customOption.value = normalizedValue;
 		const suffix = customSuffix || getDefaultCustomSuffix();

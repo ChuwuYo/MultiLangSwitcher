@@ -1,31 +1,87 @@
 /**
  * 共享工具函数模块
- * 提供调试日志、语言检测、本地化翻译等通用功能
+ * 提供调试日志、语言检测、跨上下文语言持久化、本地化翻译等通用功能
  */
 import { MessageTypes } from "./message-types.js";
-import { LOCAL_STORAGE_KEYS } from "./storage-keys.js";
+import { LOCAL_STORAGE_KEYS, STORAGE_KEYS } from "./storage-keys.js";
+
+/** @type {Map<string, import("./shared-i18n-base.js").BaseI18n>} */
+const i18nRegistry = new Map();
 
 /**
- * 检测当前语言设置
- * @returns {string} 语言代码 ('zh' 或 'en')
+ * 归一化界面语言代码（仅支持 'en' | 'zh'）
+ * @param {unknown} lang - 原始语言标识
+ * @returns {"en" | "zh" | null}
  */
-const detectCurrentLanguage = () => {
-	// 优先从 localStorage 获取
-	if (typeof localStorage !== "undefined") {
-		const saved = localStorage.getItem(LOCAL_STORAGE_KEYS.APP_LANG);
-		if (saved) return saved;
-	}
-	// 其次使用浏览器语言
-	if (typeof navigator !== "undefined") {
-		return navigator.language.startsWith("zh") ? "zh" : "en";
-	}
-	// 默认返回英文
-	return "en";
+const normalizeUiLanguage = (lang) => {
+	if (typeof lang !== "string") return null;
+	const lower = lang.trim().toLowerCase();
+	if (lower.startsWith("zh")) return "zh";
+	if (lower.startsWith("en")) return "en";
+	return null;
 };
 
 /**
- * 切换语言设置（浏览器环境专用）
- * 保存语言设置到 localStorage 并刷新页面
+ * 检测浏览器或扩展环境的默认界面语言
+ * @returns {"en" | "zh"}
+ */
+const detectBrowserUiLanguage = () => {
+	const langSource =
+		(typeof chrome !== "undefined" &&
+			typeof chrome.i18n?.getUILanguage === "function" &&
+			chrome.i18n.getUILanguage()) ||
+		(typeof navigator !== "undefined" && typeof navigator.language === "string" && navigator.language) ||
+		"en";
+	return normalizeUiLanguage(langSource) || "en";
+};
+
+/**
+ * 检测当前界面语言设置（单一真相源：优先 localStorage 首屏缓存 -> 已就绪 i18n 实例 -> 浏览器 UI 语言）
+ * @returns {"en" | "zh"} 语言代码 ('zh' 或 'en')
+ */
+const detectCurrentLanguage = () => {
+	if (typeof localStorage !== "undefined") {
+		try {
+			const saved = normalizeUiLanguage(localStorage.getItem(LOCAL_STORAGE_KEYS.APP_LANG));
+			if (saved) return saved;
+		} catch (_error) {}
+	}
+	for (const instance of i18nRegistry.values()) {
+		if (instance?.isReady) {
+			const registeredLang = normalizeUiLanguage(instance.currentLang);
+			if (registeredLang) return registeredLang;
+		}
+	}
+	return detectBrowserUiLanguage();
+};
+
+/**
+ * 持久化界面语言设置（同时写入 localStorage 首屏同步缓存与 chrome.storage.local 跨上下文权威存储）
+ * @param {string} lang - 目标语言代码 ('en' | 'zh')
+ * @returns {"en" | "zh" | null} 归一化后的语言代码；无效输入返回 null
+ */
+const persistAppLanguage = (lang) => {
+	const normalized = normalizeUiLanguage(lang);
+	if (!normalized) return null;
+
+	if (typeof localStorage !== "undefined") {
+		try {
+			localStorage.setItem(LOCAL_STORAGE_KEYS.APP_LANG, normalized);
+		} catch (_error) {}
+	}
+
+	if (typeof chrome !== "undefined" && typeof chrome.storage?.local?.set === "function") {
+		try {
+			Promise.resolve(chrome.storage.local.set({ [STORAGE_KEYS.APP_LANG]: normalized })).catch(() => {});
+		} catch (_error) {}
+	}
+
+	return normalized;
+};
+
+/**
+ * 切换语言设置（浏览器页面环境回退使用）
+ * 保存语言设置到 localStorage + chrome.storage.local 并刷新页面
  * @param {string} lang - 目标语言代码
  * @returns {boolean} 是否成功切换
  */
@@ -36,10 +92,13 @@ const switchLanguageAndReload = (lang) => {
 			return false;
 		}
 
-		const currentLang = detectCurrentLanguage();
-		if (lang === currentLang) return false;
+		const normalized = normalizeUiLanguage(lang);
+		if (!normalized) return false;
 
-		localStorage.setItem(LOCAL_STORAGE_KEYS.APP_LANG, lang);
+		const currentLang = detectCurrentLanguage();
+		if (normalized === currentLang) return false;
+
+		persistAppLanguage(normalized);
 		location.reload();
 		return true;
 	} catch (error) {
@@ -49,12 +108,12 @@ const switchLanguageAndReload = (lang) => {
 };
 
 /**
- * 发送调试日志消息到后台脚本
+ * 发送调试日志消息到调试面板
  * @param {string} message - 日志消息内容
- * @param {string} logType - 日志类型 (info, warning, error, success)
+ * @param {string} [logType="info"] - 日志类型 (info, warning, error, success)
+ * @param {{ source?: string }} [options={}] - 附加元信息（如 source: "background"）
  */
-const sendDebugLog = (message, logType = "info") => {
-	// 验证输入
+const sendDebugLog = (message, logType = "info", options = {}) => {
 	if (!message) return;
 
 	try {
@@ -64,23 +123,20 @@ const sendDebugLog = (message, logType = "info") => {
 					type: MessageTypes.DEBUG_LOG,
 					message: String(message),
 					logType,
+					...(options?.source ? { source: options.source } : {}),
 				})
 				.catch(() => {
 					// 静默处理消息发送失败，避免控制台噪音
 				});
 		}
 	} catch (error) {
-		// Chrome API不可用时的降级处理
 		console.warn("Debug log failed:", error);
 	}
 };
 
-/** @type {Map<string, import("./shared-i18n-base.js").BaseI18n>} */
-const i18nRegistry = new Map();
-
 /**
  * 注册 i18n 实例（各页面/后台在创建实例后调用），取代全局变量嗅探
- * @param {string} context - 上下文名称（"popup" / "debug" / "detect" / "background" / "domain-manager"）
+ * @param {string} context - 上下文名称（"popup" / "debug" / "detect" / "background"）
  * @param {import("./shared-i18n-base.js").BaseI18n} instance - i18n 实例
  */
 const registerI18nInstance = (context, instance) => {
@@ -90,21 +146,18 @@ const registerI18nInstance = (context, instance) => {
 /**
  * 获取更新相关的本地化翻译
  * @param {string} key - 翻译键
- * @param {Object} params - 参数对象，用于替换翻译文本中的占位符
- * @param {string} context - 上下文 ('popup' 或 'background')
+ * @param {Record<string, unknown>} [params={}] - 参数对象，用于替换翻译文本中的占位符
+ * @param {string} [context="popup"] - 上下文 ('popup' 或 'background')
  * @returns {string} 本地化的文本
  */
-
 const getUpdateTranslation = (key, params = {}, context = "popup") => {
 	try {
-		// 统一的i18n实例查找逻辑：上下文优先，其余实例兜底
 		const preferred = i18nRegistry.get(context);
 		const availableI18nInstances = [
 			...(preferred ? [preferred] : []),
 			...[...i18nRegistry.values()].filter((instance) => instance !== preferred),
 		].filter((instance) => instance?.isReady);
 
-		// 尝试从找到的i18n实例获取翻译
 		for (const i18nInstance of availableI18nInstances) {
 			try {
 				const translation = i18nInstance.t(key, params);
@@ -114,7 +167,6 @@ const getUpdateTranslation = (key, params = {}, context = "popup") => {
 			} catch (_error) {}
 		}
 
-		// 所有i18n实例都失败，使用简化的fallback
 		return getFallbackTranslation(key, params);
 	} catch (error) {
 		console.warn("Failed to get update translation:", error);
@@ -123,18 +175,16 @@ const getUpdateTranslation = (key, params = {}, context = "popup") => {
 };
 
 /**
- * 获取简化的通用fallback翻译
+ * 获取简化的通用 fallback 翻译
+ * 优先取已注册且已就绪的 i18n 实例语言，无就绪实例时确定性回退至 "en"（避免受宿主系统 navigator.language 干扰）
  * @param {string} key - 翻译键
- * @param {Object} params - 参数对象
- * @returns {string} fallback翻译文本
+ * @param {Record<string, unknown>} [params={}] - 参数对象
+ * @returns {string} fallback 翻译文本
  */
 const getFallbackTranslation = (key, params = {}) => {
-	// 从已注册的i18n实例获取当前语言，确保实时同步
 	const mainI18n = i18nRegistry.values().next().value ?? null;
+	const currentLang = (mainI18n?.isReady && normalizeUiLanguage(mainI18n.currentLang)) || "en";
 
-	const currentLang = mainI18n?.currentLang || "en";
-
-	// 统一的fallback翻译库
 	const fallbackTranslations = {
 		en: {
 			no_release_notes: "No release notes provided.",
@@ -160,12 +210,10 @@ const getFallbackTranslation = (key, params = {}) => {
 		},
 	};
 
-	// 简化的翻译查找和格式化
 	const translations = fallbackTranslations[currentLang] || fallbackTranslations.en;
 	let text = translations[key] || key;
 
-	// 参数替换 - 与BaseI18n._formatString保持一致
-	if (params && typeof params === "object" && Object.keys(params).length > 0) {
+	if (params && typeof params === "object") {
 		for (const [param, value] of Object.entries(params)) {
 			text = text.split(`{${param}}`).join(String(value));
 		}
@@ -177,23 +225,25 @@ const getFallbackTranslation = (key, params = {}) => {
 /**
  * 发送本地化的更新相关调试日志
  * @param {string} key - 翻译键
- * @param {Object} params - 参数对象
- * @param {string} logType - 日志类型 (info, warning, error, success)
+ * @param {Record<string, unknown>} [params={}] - 参数对象
+ * @param {string} [logType="info"] - 日志类型 (info, warning, error, success)
  */
 const sendLocalizedUpdateLog = (key, params = {}, logType = "info") => {
 	try {
-		const message = getUpdateTranslation(key, params, "background");
+		const message = getUpdateTranslation(key, params, "popup");
 		sendDebugLog(message, logType);
 	} catch (error) {
 		console.error("Error in sendLocalizedUpdateLog:", error);
-		// 如果翻译失败，直接使用fallback
 		const fallbackMessage = getFallbackTranslation(key, params);
 		sendDebugLog(fallbackMessage, logType);
 	}
 };
 
 export {
+	normalizeUiLanguage,
+	detectBrowserUiLanguage,
 	detectCurrentLanguage,
+	persistAppLanguage,
 	switchLanguageAndReload,
 	sendDebugLog,
 	registerI18nInstance,

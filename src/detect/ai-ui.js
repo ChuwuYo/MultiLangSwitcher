@@ -97,7 +97,8 @@ const applyChatMessageUpdateNow = (message, options = {}) => {
 	const escapedId = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(String(message.id)) : String(message.id);
 	let messageElement = messagesContainer.querySelector(`[data-message-id="${escapedId}"]`);
 	if (!messageElement) {
-		if (messagesContainer.children.length === 1 && !messagesContainer.firstElementChild?.dataset?.messageId) {
+		const firstChild = /** @type {HTMLElement | null} */ (messagesContainer.firstElementChild);
+		if (messagesContainer.children.length === 1 && !firstChild?.dataset?.messageId) {
 			messagesContainer.replaceChildren();
 		}
 
@@ -105,7 +106,7 @@ const applyChatMessageUpdateNow = (message, options = {}) => {
 		messagesContainer.appendChild(messageElement);
 	}
 
-	const copyButton = messageElement.querySelector(".ai-chat-message-copy");
+	const copyButton = /** @type {HTMLButtonElement | null} */ (messageElement.querySelector(".ai-chat-message-copy"));
 	if (copyButton) {
 		CopyButton?.setDisabled(copyButton, !message.content);
 		if (options.finalize) {

@@ -10,9 +10,9 @@ import { setSafeErrorMessage } from "./safe-dom.js";
  * 初始化动态规则视图：绑定"显示规则"按钮
  */
 export const initRulesView = () => {
-	// 显示当前规则和匹配的规则详情
 	ResourceManager.addEventListener(document.getElementById("showRulesBtn"), "click", () => {
 		const resultElement = document.getElementById("rulesResult");
+		if (!resultElement) return;
 		resultElement.textContent = debugI18n.t("getting_rule_info");
 
 		// 必须在点击事件的同步栈（任何 await 之前）发起可选权限申请，以保留 Chrome 用户手势上下文
@@ -20,10 +20,8 @@ export const initRulesView = () => {
 			? chrome.permissions.request({ permissions: ["declarativeNetRequestFeedback"] }).catch(() => false)
 			: Promise.resolve(true);
 
-		// 通过消息传递获取动态规则
 		(async () => {
 			try {
-				// 统一消息调用：成功直接返回数据，失败走 catch
 				const response = await requestBackground(MessageTypes.GET_DYNAMIC_RULES);
 				const rules = response.rules;
 
@@ -93,13 +91,13 @@ export const initRulesView = () => {
 					fragment.appendChild(ul);
 				}
 
-				// 等待在点击同步阶段发起的可选调试权限授权结果
 				const hasFeedbackPermission = Boolean(await feedbackPermissionPromise);
 
 				const matchedTitle = document.createElement("h5");
 				matchedTitle.textContent = debugI18n.t("recent_matched_rules");
 				fragment.appendChild(matchedTitle);
 
+				/** @type {{ rulesMatchedInfo?: Array<any> } | null} */
 				let matchedRules = null;
 				if (hasFeedbackPermission) {
 					const matchedResponse = await requestBackground(MessageTypes.GET_MATCHED_RULES);
@@ -111,9 +109,8 @@ export const initRulesView = () => {
 					p.className = "warning";
 					p.textContent = debugI18n.t("feedback_permission_denied");
 					fragment.appendChild(p);
-				} else if (matchedRules?.rulesMatchedInfo?.length > 0) {
+				} else if (matchedRules?.rulesMatchedInfo && matchedRules.rulesMatchedInfo.length > 0) {
 					const ul = document.createElement("ul");
-					// 去重处理，避免显示重复的规则
 					const uniqueRules = new Map();
 					matchedRules.rulesMatchedInfo.forEach((info) => {
 						const key = `${info.rule.rulesetId || "_dynamic"}_${info.rule.ruleId}`;

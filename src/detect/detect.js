@@ -42,6 +42,36 @@ import {
 
 registerI18nInstance("detect", detectI18n);
 
+/** @type {Record<string, any> | null} */
+let lastRawDetectionResults = null;
+
+const renderDetectionResults = (results) => {
+	if (!results) return;
+	renderHeaderInfo(results.headerInfo);
+	renderJsLanguageInfo(results.jsLanguageInfo);
+	renderIntlInfo(results.intlInfo);
+	renderWebRtcInfo(results.webRtcInfo);
+	renderFingerprintInfo(results.fingerprintInfo, results.ipTimezoneInfo);
+	renderLocaleFormattingInfo(results.localeFormattingInfo);
+	renderCanvasFingerprintInfo(results.canvasFingerprintInfo);
+	renderWebglFingerprintInfo(results.webglFingerprintInfo);
+	renderAudioFingerprintInfo(results.audioFingerprintInfo);
+	renderCompatibilityInfo(results.compatibilityInfo);
+};
+
+/**
+ * 原地切换界面语言时，基于已缓存的最近一次采集结果即时重绘全部检测卡片，无需重新发起网络请求
+ */
+export const rerenderLatestDetectionResults = () => {
+	if (lastRawDetectionResults) {
+		renderDetectionResults(lastRawDetectionResults);
+		const latestSnapshot = getLatestDetectionSnapshot();
+		if (latestSnapshot?.meta) {
+			latestSnapshot.meta.uiLanguage = getUiLanguage();
+		}
+	}
+};
+
 export const DetectPageContext = {
 	getUiLanguage,
 	translate: translateDetect,
@@ -50,6 +80,7 @@ export const DetectPageContext = {
 	getLatestSnapshotVersion,
 	isDetectionRunning,
 	runAllDetections: () => runAllDetections(),
+	rerenderLatestDetectionResults,
 };
 
 const runAllDetections = async () => {
@@ -83,18 +114,7 @@ const runAllDetections = async () => {
 				ipTimezoneInfoPromise,
 			]);
 
-		renderHeaderInfo(headerInfo);
-		renderJsLanguageInfo(jsLanguageInfo);
-		renderIntlInfo(intlInfo);
-		renderWebRtcInfo(webRtcInfo);
-		renderFingerprintInfo(fingerprintInfo, ipTimezoneInfo);
-		renderLocaleFormattingInfo(localeFormattingInfo);
-		renderCanvasFingerprintInfo(canvasFingerprintInfo);
-		renderWebglFingerprintInfo(webglFingerprintInfo);
-		renderAudioFingerprintInfo(audioFingerprintInfo);
-		renderCompatibilityInfo(compatibilityInfo);
-
-		const snapshot = buildDetectionSnapshot({
+		const rawResults = {
 			extensionContext,
 			headerInfo,
 			jsLanguageInfo,
@@ -107,7 +127,11 @@ const runAllDetections = async () => {
 			webglFingerprintInfo,
 			audioFingerprintInfo,
 			compatibilityInfo,
-		});
+		};
+		lastRawDetectionResults = rawResults;
+		renderDetectionResults(rawResults);
+
+		const snapshot = buildDetectionSnapshot(rawResults);
 
 		return commitDetectionSnapshot(snapshot);
 	})()

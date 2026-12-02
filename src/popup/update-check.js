@@ -10,11 +10,16 @@ import { getEl, runDOMUpdate } from "./shared.js";
 const UPDATE_CHECK_MIN_INTERVAL = 3000; // 最小检查间隔3秒
 
 // --- 全局变量 ---
+/** @type {UpdateChecker | null} */
 let updateChecker = null;
 let updateCheckInProgress = false;
+/** @type {AbortController | null} */
 let updateCheckController = null;
+/** @type {number | null} */
 let updateCheckDebounceTimer = null;
+/** @type {number | null} */
 let updateErrorHideTimer = null;
+/** @type {number | null} */
 let updateNotificationHideTimer = null;
 
 const getSafeGitHubReleaseUrl = (url) => {
@@ -31,36 +36,33 @@ let lastUpdateCheckTime = 0;
 
 /**
  * 初始化更新检查器实例
+ * @returns {UpdateChecker}
  */
 const initializeUpdateChecker = () => {
-	// 强制重新初始化以获取最新的版本号
 	const currentVersion = chrome.runtime.getManifest().version;
 	updateChecker = new UpdateChecker("ChuwuYo", "MultiLangSwitcher", currentVersion);
 	sendDebugLog(popupI18n.t("update_checker_initialized", { version: currentVersion }), "info");
+	return updateChecker;
 };
 
 /**
  * 显示更新错误消息，具有增强的错误处理
  * @param {string} message - 主要错误消息
- * @param {string} [fallbackMessage] - 可选的回退建议
- * @param {boolean} [showRetryOption] - 是否显示重试选项
+ * @param {string|null} [fallbackMessage=null] - 可选的回退建议
+ * @param {boolean} [showRetryOption=false] - 是否显示重试选项
  */
 const showUpdateError = (message, fallbackMessage = null, showRetryOption = false) => {
-	// 直接获取DOM元素
 	const updateErrorAlert = getEl("updateErrorAlert");
 	const updateErrorMessage = getEl("updateErrorMessage");
 
 	if (!updateErrorAlert || !updateErrorMessage) return;
 
-	// 使用安全的 DOM 操作构建错误消息
 	runDOMUpdate(() => {
 		updateErrorMessage.innerHTML = "";
 		const fragment = document.createDocumentFragment();
 
-		// 添加主要错误消息
 		fragment.appendChild(document.createTextNode(message));
 
-		// 如果提供了回退建议，则添加
 		if (fallbackMessage) {
 			fragment.appendChild(document.createElement("br"));
 			const small = document.createElement("small");
@@ -69,7 +71,6 @@ const showUpdateError = (message, fallbackMessage = null, showRetryOption = fals
 			fragment.appendChild(small);
 		}
 
-		// 如果适用，添加重试选项
 		if (showRetryOption) {
 			fragment.appendChild(document.createElement("br"));
 			const smallContainer = document.createElement("small");
@@ -92,7 +93,6 @@ const showUpdateError = (message, fallbackMessage = null, showRetryOption = fals
 		updateErrorAlert.classList.remove("d-none");
 	});
 
-	// 对于复杂错误使用更长的自动隐藏时间（先清旧定时器）
 	if (updateErrorHideTimer) {
 		ResourceManager.clearTimeout(updateErrorHideTimer);
 	}
@@ -115,7 +115,6 @@ const showUpdateLoadingState = () => {
 	const alertDiv = updateNotification.querySelector(".alert");
 	if (!alertDiv) return;
 
-	// 该提示用于反馈「已开始检查」，应立即可见
 	runDOMUpdate(() => {
 		alertDiv.className = "alert alert-info mb-0 update-notification info";
 		updateNotificationContent.innerHTML = "";
@@ -159,12 +158,10 @@ const showUpdateNotification = (updateInfo) => {
 	if (!alertDiv) return;
 
 	runDOMUpdate(() => {
-		// 渲染任意新结果前先清理旧的自动隐藏定时器，避免提前隐藏新通知
 		if (updateNotificationHideTimer) {
 			ResourceManager.clearTimeout(updateNotificationHideTimer);
 			updateNotificationHideTimer = null;
 		}
-		// 当GitHub API不可用时处理回退模式
 		if (updateInfo.fallbackMode) {
 			alertDiv.className = "alert alert-warning mb-0 update-notification warning";
 			updateNotificationContent.innerHTML = "";
@@ -212,13 +209,11 @@ const showUpdateNotification = (updateInfo) => {
 
 			sendDebugLog(popupI18n.t("showing_fallback_notification"), "warning");
 
-			// 5秒后自动隐藏回退通知
 			updateNotificationHideTimer = ResourceManager.setTimeout(() => {
 				updateNotificationHideTimer = null;
 				updateNotification.classList.add("d-none");
 			}, 5000);
 		} else if (updateInfo.updateAvailable) {
-			// 有可用更新
 			alertDiv.className = "alert alert-info mb-0 update-notification info";
 
 			updateNotificationContent.innerHTML = "";
@@ -238,7 +233,7 @@ const showUpdateNotification = (updateInfo) => {
 			const currentLine = document.createElement("div");
 			currentLine.className = "version-line";
 			const currentLabel = document.createElement("span");
-			currentLabel.textContent = popupI18n.t("current_version").replace("v{current}", "").replace("{current}", "");
+			currentLabel.textContent = popupI18n.t("current_version");
 			const currentBadge = document.createElement("span");
 			currentBadge.className = "version-badge";
 			currentBadge.textContent = `v${updateInfo.currentVersion}`;
@@ -250,7 +245,7 @@ const showUpdateNotification = (updateInfo) => {
 			const latestLine = document.createElement("div");
 			latestLine.className = "version-line";
 			const latestLabel = document.createElement("span");
-			latestLabel.textContent = popupI18n.t("latest_version").replace("v{latest}", "").replace("{latest}", "");
+			latestLabel.textContent = popupI18n.t("latest_version");
 			const latestBadge = document.createElement("span");
 			latestBadge.className = "version-badge";
 			latestBadge.textContent = `v${updateInfo.latestVersion}`;
@@ -286,7 +281,6 @@ const showUpdateNotification = (updateInfo) => {
 
 			sendDebugLog(popupI18n.t("update_available", { version: updateInfo.latestVersion }), "info");
 		} else {
-			// 没有可用更新
 			alertDiv.className = "alert alert-success mb-0 update-notification success";
 			updateNotificationContent.innerHTML = "";
 			const fragment = document.createDocumentFragment();
@@ -314,7 +308,6 @@ const showUpdateNotification = (updateInfo) => {
 
 			sendDebugLog(popupI18n.t("extension_is_up_to_date"), "info");
 
-			// 4秒后自动隐藏成功通知（复用句柄以便后续通知取消）
 			updateNotificationHideTimer = ResourceManager.setTimeout(() => {
 				updateNotificationHideTimer = null;
 				updateNotification.classList.add("d-none");
@@ -330,15 +323,12 @@ const showUpdateNotification = (updateInfo) => {
  * @param {boolean} isChecking - 是否正在进行更新检查
  */
 const updateCheckButtonState = (isChecking) => {
-	// 直接获取DOM元素
-	const updateCheckBtn = /** @type {HTMLButtonElement} */ (getEl("updateCheckBtn"));
+	const updateCheckBtn = /** @type {HTMLButtonElement | null} */ (getEl("updateCheckBtn"));
 	const updateCheckText = getEl("updateCheckText");
 	const updateCheckSpinner = getEl("updateCheckSpinner");
 
-	// 检查DOM元素
 	if (!updateCheckBtn || !updateCheckText || !updateCheckSpinner) return;
 
-	// 该状态直接影响用户对点击的反馈，使用立即模式消除可感知延迟
 	runDOMUpdate(() => {
 		if (isChecking) {
 			updateCheckBtn.disabled = true;
@@ -373,19 +363,15 @@ export const cancelUpdateCheck = () => {
  * 重置更新检查相关的全局状态（页面卸载清理用）
  */
 export const resetUpdateCheckState = () => {
-	// 清除防抖定时器
 	if (updateCheckDebounceTimer) {
 		ResourceManager.clearTimeout(updateCheckDebounceTimer);
 		updateCheckDebounceTimer = null;
 	}
 
-	// 清除DOM更新相关的定时器
-	// 清理更新检查器实例
 	if (updateChecker) {
 		updateChecker = null;
 	}
 
-	// 清理全局状态
 	updateCheckInProgress = false;
 	lastUpdateCheckTime = 0;
 };
@@ -394,17 +380,14 @@ export const resetUpdateCheckState = () => {
  * 防抖的更新检查函数 - 即时UI响应
  */
 export const debouncedUpdateCheck = () => {
-	// 清除现有的防抖定时器
 	if (updateCheckDebounceTimer) {
 		ResourceManager.clearTimeout(updateCheckDebounceTimer);
 		updateCheckDebounceTimer = null;
 	}
 
-	// 检查请求之间的最小间隔
 	const now = Date.now();
 	const timeSinceLastCheck = now - lastUpdateCheckTime;
 
-	// 检查频率限制
 	if (timeSinceLastCheck < UPDATE_CHECK_MIN_INTERVAL) {
 		const remainingTime = UPDATE_CHECK_MIN_INTERVAL - timeSinceLastCheck;
 		sendDebugLog(
@@ -416,10 +399,7 @@ export const debouncedUpdateCheck = () => {
 		return;
 	}
 
-	// 立即执行，不使用任何延迟
 	sendDebugLog(popupI18n.t("update_check_starting"), "info");
-
-	// 立即执行，不使用setTimeout
 	performUpdateCheck();
 };
 
@@ -432,36 +412,28 @@ const performUpdateCheck = async () => {
 		return;
 	}
 
-	// 每次检查时都重新初始化，以确保使用最新的版本号
-	initializeUpdateChecker();
-
-	// 取消任何已有的请求
+	const checker = initializeUpdateChecker();
 	cancelUpdateCheck();
 
 	updateCheckInProgress = true;
 	lastUpdateCheckTime = Date.now();
 
-	// 隐藏之前的错误通知
 	const updateErrorAlert = getEl("updateErrorAlert");
 	if (updateErrorAlert) {
 		updateErrorAlert.classList.add("d-none");
 	}
 
-	// 立即显示加载状态和更新按钮状态
 	showUpdateLoadingState();
 	updateCheckButtonState(true);
 
-	// 为此请求创建局部中止控制器引用，避免并发取消/重试时误清理新请求
 	const controller = ResourceManager.addController(new AbortController());
 	updateCheckController = controller;
 
 	try {
 		sendDebugLog(popupI18n.t("starting_update_check"), "info");
 
-		// 为更新检查器添加中止信号支持，具有优雅的回退机制
-		const updateInfo = await updateChecker.checkForUpdates(controller.signal);
+		const updateInfo = await checker.checkForUpdates(controller.signal);
 
-		// 检查请求是否被取消或已被新请求取代
 		if (controller.signal.aborted || updateCheckController !== controller) {
 			sendDebugLog(popupI18n.t("update_check_was_cancelled"), "info");
 			return;
@@ -470,7 +442,6 @@ const performUpdateCheck = async () => {
 		sendDebugLog(popupI18n.t("update_check_success"), "success");
 		showUpdateNotification(updateInfo);
 	} catch (error) {
-		// 检查错误是否由于取消导致
 		if (error.name === "AbortError" || controller.signal.aborted || updateCheckController !== controller) {
 			sendDebugLog(popupI18n.t("update_check_was_cancelled"), "info");
 			return;
@@ -483,10 +454,9 @@ const performUpdateCheck = async () => {
 			"error",
 		);
 
-		// 错误处理
 		let errorMessage;
 		let fallbackMessage;
-		const showRetryOption = true; // 对大多数可恢复错误显示重试选项
+		const showRetryOption = true;
 
 		switch (error.type) {
 			case "NETWORK_ISSUE":
@@ -497,13 +467,12 @@ const performUpdateCheck = async () => {
 				errorMessage = popupI18n.t("update_check_service_issue");
 				fallbackMessage = popupI18n.t("update_check_service_issue_fallback");
 				break;
-			default: // UNEXPECTED_ERROR
+			default:
 				errorMessage = popupI18n.t("update_check_unexpected_error");
 				fallbackMessage = popupI18n.t("manual_check_fallback");
 				break;
 		}
 
-		// 显示统一的错误信息
 		showUpdateError(errorMessage, fallbackMessage, showRetryOption);
 	} finally {
 		ResourceManager.abortController(controller);

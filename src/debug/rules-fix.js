@@ -4,16 +4,16 @@ import { MessageTypes } from "../shared/message-types.js";
 import { requestBackground } from "../shared/shared-actions.js";
 import { ResourceManager } from "../shared/shared-resource-manager.js";
 import { STORAGE_KEYS } from "../shared/storage-keys.js";
-import { RULE_ID } from "../shared/dnr-rule-ids.js";
 import { debugI18n } from "../i18n/debug-i18n.js";
 import { addLogMessage } from "./log-panel.js";
 import { setSafeContent, setSafeErrorMessage, setSafeSuccessMessage } from "./safe-dom.js";
+
+const DEFAULT_FALLBACK_HEADER_LANG = "en-US";
 
 /**
  * 初始化规则修复操作：绑定"修复规则优先级"与"清除并重新应用规则"按钮
  */
 export const initRulesFix = () => {
-	// 修复规则优先级
 	const fixPriorityBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("fixPriorityBtn"));
 	const clearAllRulesBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById("clearAllRulesBtn"));
 	let isRuleOpBusy = false;
@@ -31,7 +31,6 @@ export const initRulesFix = () => {
 		addLogMessage(debugI18n.t("try_fix_priority"), "info");
 
 		try {
-			// 发送原子修复意图，由后台在锁内读取最新规则并仅修补 RULE_ID，避免旧快照覆写重置后的状态
 			const response = await requestBackground(MessageTypes.UPDATE_DYNAMIC_RULES, {
 				repairPriorityOnly: true,
 			});
@@ -70,9 +69,9 @@ export const initRulesFix = () => {
 				});
 			}
 
-			// 清除成功后，重新应用默认或存储的规则
+			// 清除成功后，重新应用存储的规则或与后台一致的默认回退语言 (en-US)
 			const storageResponse = await chrome.storage.local.get([STORAGE_KEYS.CURRENT_LANGUAGE]);
-			const languageToApply = storageResponse[STORAGE_KEYS.CURRENT_LANGUAGE] || "zh-CN";
+			const languageToApply = storageResponse[STORAGE_KEYS.CURRENT_LANGUAGE] || DEFAULT_FALLBACK_HEADER_LANG;
 
 			await requestBackground(MessageTypes.UPDATE_RULES, {
 				language: languageToApply,

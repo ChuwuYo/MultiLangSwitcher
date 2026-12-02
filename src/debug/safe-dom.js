@@ -6,7 +6,7 @@ import { debugI18n } from "../i18n/debug-i18n.js";
 /**
  * 安全地创建HTML元素并设置属性
  * @param {string} tag - HTML标签名
- * @param {Object} options - 配置选项
+ * @param {Object} [options={}] - 配置选项
  * @param {string} [options.className] - CSS类名
  * @param {string} [options.textContent] - 文本内容
  * @returns {HTMLElement} 创建的元素
@@ -21,7 +21,7 @@ export const createSafeElement = (tag, options = {}) => {
 /**
  * 安全地创建带有样式类的消息元素
  * @param {string} message - 消息文本
- * @param {string} className - CSS类名 (success, error, warning, info)
+ * @param {string} [className=""] - CSS类名 (success, error, warning, info)
  * @returns {HTMLElement} 创建的段落元素
  */
 export const createSafeMessageElement = (message, className = "") => {
@@ -36,22 +36,20 @@ export const createSafeMessageElement = (message, className = "") => {
 /**
  * 安全地设置元素内容，支持单个消息或多个消息
  * 后置条件：写入前会先清空元素现有内容，调用方无需预先清空
- * @param {HTMLElement} element - 目标元素
- * @param {string|Array} content - 消息内容或消息数组
- * @param {string} className - CSS类名
+ * @param {HTMLElement | null} element - 目标元素
+ * @param {string|Array<{ message: string, className?: string }>} content - 消息内容或消息数组
+ * @param {string} [className=""] - CSS类名
  */
 export const setSafeContent = (element, content, className = "") => {
-	// 清空现有内容
+	if (!element) return;
 	element.innerHTML = "";
 
 	if (Array.isArray(content)) {
-		// 处理多个消息
 		content.forEach((item) => {
 			const messageElement = createSafeMessageElement(item.message, item.className || className);
 			element.appendChild(messageElement);
 		});
 	} else {
-		// 处理单个消息
 		const messageElement = createSafeMessageElement(content, className);
 		element.appendChild(messageElement);
 	}
@@ -59,7 +57,7 @@ export const setSafeContent = (element, content, className = "") => {
 
 /**
  * 安全地设置错误消息（常用的错误消息模式）
- * @param {HTMLElement} element - 目标元素
+ * @param {HTMLElement | null} element - 目标元素
  * @param {string} message - 错误消息
  */
 export const setSafeErrorMessage = (element, message) => {
@@ -68,7 +66,7 @@ export const setSafeErrorMessage = (element, message) => {
 
 /**
  * 安全地设置成功消息（常用的成功消息模式）
- * @param {HTMLElement} element - 目标元素
+ * @param {HTMLElement | null} element - 目标元素
  * @param {string} message - 成功消息
  */
 export const setSafeSuccessMessage = (element, message) => {

@@ -1,4 +1,5 @@
 import { ResourceManager } from "../shared/shared-resource-manager.js";
+import { detectI18n } from "../i18n/detect-i18n.js";
 import {
 	clearAllStoredAPIKeys,
 	ensureProviderOptions,
@@ -8,7 +9,7 @@ import {
 	loadAIConfig,
 	persistAIConfig,
 } from "./ai-config.js";
-import { getAiElements, setAIStatus } from "./ai-shared.js";
+import { getAiElements, refreshAIStatusLocale, setAIStatus } from "./ai-shared.js";
 import {
 	isChatContextStale,
 	resetAISession,
@@ -17,8 +18,13 @@ import {
 	stopAIRequest,
 	updateAIControls,
 } from "./ai-session.js";
-import { exportChatAsMarkdown, exportStructuredSnapshotAsMarkdown, renderChatPlaceholder } from "./ai-ui.js";
-import "./detect.js";
+import {
+	exportChatAsMarkdown,
+	exportStructuredSnapshotAsMarkdown,
+	renderChatPlaceholder,
+	renderVisibleChatMessages,
+} from "./ai-ui.js";
+import { DetectPageContext } from "./detect.js";
 import "../shared/toggle.js";
 
 const sanitizeSnapshotForAI = (snapshot) => {
@@ -184,6 +190,24 @@ const initializeAIUi = async () => {
 
 	bindConfigPersistence();
 };
+
+// 接管检测页界面语言切换：原地更新全部检测卡片与 AI 面板文案，免除重跑网络检测与会话丢失
+ResourceManager.addEventListener(document, "mls:language-switch-request", (event) => {
+	const customEvent = /** @type {CustomEvent<{ lang?: string, fromStorage?: boolean }>} */ (event);
+	const nextLang = customEvent.detail?.lang;
+	if (!nextLang) return;
+	event.preventDefault();
+
+	detectI18n.switchLanguageInPlace(
+		nextLang,
+		() => {
+			DetectPageContext.rerenderLatestDetectionResults();
+			renderVisibleChatMessages();
+			refreshAIStatusLocale();
+		},
+		{ persist: !customEvent.detail?.fromStorage },
+	);
+});
 
 ResourceManager.addEventListener(window, "detect:snapshot-updated", () => {
 	if (isChatContextStale()) {

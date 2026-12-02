@@ -7,31 +7,24 @@ import { debugI18n } from "../i18n/debug-i18n.js";
 import { createSafeMessageElement, setSafeContent, setSafeErrorMessage, setSafeSuccessMessage } from "./safe-dom.js";
 
 /**
- * 初始化缓存管理功能
+ * 初始化缓存管理功能（静态文案已统一由 debug.html 的 data-i18n 声明式绑定）
  */
 export const initializeCacheManagement = () => {
-	// 初始化翻译文本
-	initializeCacheManagementTexts();
-
-	// 刷新缓存统计按钮
 	const refreshCacheStatsBtn = document.getElementById("refreshCacheStatsBtn");
 	if (refreshCacheStatsBtn) {
 		ResourceManager.addEventListener(refreshCacheStatsBtn, "click", refreshCacheStats);
 	}
 
-	// 清理域名缓存按钮
 	const clearDomainCacheBtn = document.getElementById("clearDomainCacheBtn");
 	if (clearDomainCacheBtn) {
 		ResourceManager.addEventListener(clearDomainCacheBtn, "click", clearDomainCache);
 	}
 
-	// 重置缓存统计按钮
 	const resetCacheStatsBtn = document.getElementById("resetCacheStatsBtn");
 	if (resetCacheStatsBtn) {
 		ResourceManager.addEventListener(resetCacheStatsBtn, "click", resetCacheStats);
 	}
 
-	// 域名测试表单（支持回车提交与按钮点击）
 	const testDomainForm = document.getElementById("testDomainForm");
 	const testDomainBtn = document.getElementById("testDomainBtn");
 	if (testDomainForm) {
@@ -43,18 +36,18 @@ export const initializeCacheManagement = () => {
 		ResourceManager.addEventListener(testDomainBtn, "click", testDomainCache);
 	}
 
-	// 初始加载缓存统计
 	ResourceManager.setTimeout(() => {
 		refreshCacheStats();
-	}, 100); // 延迟一点确保所有元素都已加载
+	}, 100);
 };
 
 /**
  * 测试域名缓存功能
  */
 const testDomainCache = async () => {
-	const testDomainInput = /** @type {HTMLInputElement} */ (document.getElementById("testDomainInput"));
+	const testDomainInput = /** @type {HTMLInputElement | null} */ (document.getElementById("testDomainInput"));
 	const resultElement = document.getElementById("cacheOperationResult");
+	if (!testDomainInput || !resultElement) return;
 	const domain = testDomainInput.value.trim();
 
 	if (!domain) {
@@ -65,13 +58,12 @@ const testDomainCache = async () => {
 	try {
 		setSafeContent(resultElement, debugI18n.t("testing_domain", { domain }));
 
-		// 通过消息传递请求后台测试域名：成功返回数据，失败走 catch
 		const response = await requestBackground(MessageTypes.TEST_DOMAIN_CACHE, {
 			domain: domain,
 		});
 		const { language, fromCache, isUsingFallback, cacheStats } = response;
 
-		resultElement.innerHTML = ""; // 清空
+		resultElement.innerHTML = "";
 		const fragment = document.createDocumentFragment();
 
 		const successP = createSafeMessageElement(debugI18n.t("domain_test_success"), "success");
@@ -97,7 +89,6 @@ const testDomainCache = async () => {
 			cacheStatusP.textContent = `${debugI18n.t("cache_status")}: ${fromCache ? debugI18n.t("cache_hit") : debugI18n.t("cache_miss")}`;
 			fragment.appendChild(cacheStatusP);
 
-			// 如果使用了回退语言，显示说明
 			if (isUsingFallback) {
 				const fallbackP = document.createElement("p");
 				fallbackP.className = "text-muted mt-2";
@@ -108,7 +99,6 @@ const testDomainCache = async () => {
 			const notFoundP = createSafeMessageElement(`${debugI18n.t("domain_not_found")}: ${domain}`, "warning");
 			fragment.appendChild(notFoundP);
 
-			// 即使没有找到，也显示一些有用的信息
 			const infoP = document.createElement("p");
 			infoP.className = "text-muted mt-2";
 			infoP.textContent = debugI18n.t("domain_not_in_rules_no_active");
@@ -117,7 +107,6 @@ const testDomainCache = async () => {
 
 		resultElement.appendChild(fragment);
 
-		// 更新缓存统计显示
 		if (cacheStats) {
 			updateCacheStatsDisplay(cacheStats);
 		}
@@ -128,79 +117,22 @@ const testDomainCache = async () => {
 };
 
 /**
- * 初始化缓存管理界面的翻译文本
- */
-const initializeCacheManagementTexts = () => {
-	// 设置标题和描述
-	const cacheManagementTitle = document.getElementById("cacheManagementTitle");
-	if (cacheManagementTitle) {
-		cacheManagementTitle.textContent = debugI18n.t("cache_management_title");
-	}
-
-	const cacheManagementDesc = document.getElementById("cacheManagementDesc");
-	if (cacheManagementDesc) {
-		cacheManagementDesc.textContent = debugI18n.t("cache_management_desc");
-	}
-
-	const cacheStatsTitle = document.getElementById("cacheStatsTitle");
-	if (cacheStatsTitle) {
-		cacheStatsTitle.textContent = debugI18n.t("cache_stats_title");
-	}
-
-	// 设置标签
-	const domainCacheLabel = document.getElementById("domainCacheLabel");
-	if (domainCacheLabel) {
-		domainCacheLabel.textContent = debugI18n.t("domain_cache_label");
-	}
-
-	// 设置按钮文本
-	const refreshCacheStatsBtn = document.getElementById("refreshCacheStatsBtn");
-	if (refreshCacheStatsBtn) {
-		refreshCacheStatsBtn.textContent = debugI18n.t("refresh_cache_stats");
-	}
-
-	const clearDomainCacheBtn = document.getElementById("clearDomainCacheBtn");
-	if (clearDomainCacheBtn) {
-		clearDomainCacheBtn.textContent = debugI18n.t("clear_domain_cache");
-	}
-
-	const resetCacheStatsBtn = document.getElementById("resetCacheStatsBtn");
-	if (resetCacheStatsBtn) {
-		resetCacheStatsBtn.textContent = debugI18n.t("reset_cache_stats");
-	}
-
-	// 设置域名测试相关文本
-	const testDomainLabel = document.getElementById("testDomainLabel");
-	if (testDomainLabel) {
-		testDomainLabel.textContent = debugI18n.t("test_domain_label");
-	}
-
-	const testDomainBtn = document.getElementById("testDomainBtn");
-	if (testDomainBtn) {
-		testDomainBtn.textContent = debugI18n.t("test_domain_btn");
-	}
-};
-
-/**
  * 通用缓存操作处理函数
  * @param {string} messageType - 消息类型
  * @param {string} successMessageKey - 成功消息的翻译键
- * @param {Function} additionalCallback - 可选的额外回调函数
+ * @param {(() => void) | undefined} [additionalCallback] - 可选的额外回调函数
  */
-const handleCacheOperation = async (messageType, successMessageKey, additionalCallback = null) => {
+const handleCacheOperation = async (messageType, successMessageKey, additionalCallback = undefined) => {
 	const resultElement = document.getElementById("cacheOperationResult");
 
 	try {
-		// 统一消息调用：避免 response.success/status 的重复判断
 		const response = await requestBackground(messageType);
 
-		// 更新缓存统计显示
 		if (response.stats) {
 			updateCacheStatsDisplay(response.stats);
 		}
 
-		// 执行额外的回调函数（如果提供）
-		if (additionalCallback && typeof additionalCallback === "function") {
+		if (typeof additionalCallback === "function") {
 			additionalCallback();
 		}
 
@@ -223,7 +155,6 @@ const refreshCacheStats = async () => {
  * 更新缓存统计显示
  */
 const updateCacheStatsDisplay = (stats) => {
-	// 更新域名缓存统计
 	const domainCacheSize = document.getElementById("domainCacheSize");
 	const domainCacheHitRate = document.getElementById("domainCacheHitRate");
 	if (domainCacheSize && domainCacheHitRate) {

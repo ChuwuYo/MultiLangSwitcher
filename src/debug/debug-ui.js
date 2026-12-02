@@ -1,6 +1,6 @@
 // debug-ui.js - 调试页面UI交互脚本
 
-import { createLanguagePicker } from "../shared/language-picker.js";
+import { createLanguagePicker, updateLanguagePickerLabels } from "../shared/language-picker.js";
 import { populateLanguageSelect } from "../shared/shared-language-options.js";
 import { ResourceManager } from "../shared/shared-resource-manager.js";
 import { registerI18nInstance } from "../shared/shared-utils.js";
@@ -24,8 +24,7 @@ ResourceManager.addEventListener(document, "DOMContentLoaded", async () => {
 		await debugI18n.ready();
 	}
 
-	// 初始化语言选项
-	const testLanguageSelect = /** @type {HTMLSelectElement} */ (document.getElementById("testLanguage"));
+	const testLanguageSelect = /** @type {HTMLSelectElement | null} */ (document.getElementById("testLanguage"));
 	if (testLanguageSelect) {
 		populateLanguageSelect(testLanguageSelect);
 		createLanguagePicker(testLanguageSelect, {
@@ -35,43 +34,42 @@ ResourceManager.addEventListener(document, "DOMContentLoaded", async () => {
 	}
 
 	initRulesView();
-
 	initLogPanel();
 	initDebugHeaders();
-
 	initAutoSwitch();
-
 	initHeaderTest();
-
 	initRulesFix();
-
 	initCustomLanguage();
-
 	initDiagnostics();
-
 	initDomainRules();
+	initializeCacheManagement();
 
-	// 页面卸载时的清理
+	// 接管调试页界面语言切换：原地更新文案而无需整页刷新，完整保留运行日志面板历史
+	ResourceManager.addEventListener(document, "mls:language-switch-request", (event) => {
+		const customEvent = /** @type {CustomEvent<{ lang?: string, fromStorage?: boolean }>} */ (event);
+		const nextLang = customEvent.detail?.lang;
+		if (!nextLang) return;
+		event.preventDefault();
+
+		debugI18n.switchLanguageInPlace(
+			nextLang,
+			() => {
+				updateLanguagePickerLabels(testLanguageSelect, {
+					searchPlaceholder: debugI18n.t("search_language_placeholder"),
+					emptyText: debugI18n.t("no_matching_language"),
+				});
+			},
+			{ persist: !customEvent.detail?.fromStorage },
+		);
+	});
+
 	const cleanupResources = () => {
-		// 清理 ResourceManager 中跟踪的资源
 		ResourceManager.cleanup();
 
-		// 页面卸载阶段可能早于日志模块初始化完成，避免引用未定义函数导致额外报错
 		if (typeof addLogMessage === "function") {
 			addLogMessage(debugI18n.t("debug_ui_cleanup_completed"), "info");
 		}
 	};
 
-	// 注册清理事件
 	ResourceManager.addEventListener(window, "beforeunload", cleanupResources);
-
-	// 缓存管理功能
-	// 避免在同一作用域内触发 TDZ（const 初始化前调用）
-	ResourceManager.setTimeout(() => {
-		try {
-			initializeCacheManagement();
-		} catch (error) {
-			console.error(`[Cache] Failed to initialize cache management: ${error.message}`);
-		}
-	}, 0);
 });

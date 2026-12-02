@@ -9,7 +9,7 @@ export const renderHeaderInfo = (headerInfo) => {
 
 	if (headerInfo.status === "ok") {
 		headerInfoElement.textContent = JSON.stringify(headerInfo.headers, null, 2);
-		const existingAlertInfoP = headerInfoElement.parentElement.querySelector("p.mt-2");
+		const existingAlertInfoP = headerInfoElement.parentElement?.querySelector("p.mt-2");
 		if (existingAlertInfoP) {
 			existingAlertInfoP.remove();
 		}
@@ -39,10 +39,9 @@ export const renderHeaderInfo = (headerInfo) => {
 
 			const footerP = document.createElement("p");
 			footerP.className = "mb-0 mt-2 small text-muted";
-			footerP.textContent = translateDetect("detected_via").replace(
-				"{method}",
-				translateDetect("request_header_method"),
-			);
+			footerP.textContent = translateDetect("detected_via", {
+				method: translateDetect("request_header_method"),
+			});
 			fragment.appendChild(footerP);
 		} else {
 			const warningP = document.createElement("p");
@@ -128,7 +127,9 @@ export const renderJsLanguageInfo = (jsLanguageInfo) => {
 
 	const footerP = document.createElement("p");
 	footerP.className = "mb-0 mt-2 small text-muted";
-	footerP.textContent = translateDetect("detected_via").replace("{method}", translateDetect("javascript_method"));
+	footerP.textContent = translateDetect("detected_via", {
+		method: translateDetect("javascript_method"),
+	});
 	fragment.appendChild(footerP);
 
 	jsLanguageInfoElement.appendChild(fragment);
@@ -162,7 +163,9 @@ export const renderCanvasFingerprintInfo = (canvasFingerprintInfo) => {
 
 	const footerP = document.createElement("p");
 	footerP.className = "mb-0 mt-2 small text-muted";
-	footerP.textContent = translateDetect("detected_via").replace("{method}", translateDetect("canvas_method"));
+	footerP.textContent = translateDetect("detected_via", {
+		method: translateDetect("canvas_method"),
+	});
 	fragment.appendChild(footerP);
 
 	canvasInfoElement.appendChild(fragment);
@@ -212,7 +215,9 @@ export const renderWebglFingerprintInfo = (webglFingerprintInfo) => {
 
 	const footerP = document.createElement("p");
 	footerP.className = "mb-0 mt-2 small text-muted";
-	footerP.textContent = translateDetect("detected_via").replace("{method}", translateDetect("webgl_method"));
+	footerP.textContent = translateDetect("detected_via", {
+		method: translateDetect("webgl_method"),
+	});
 	fragment.appendChild(footerP);
 
 	webglInfoElement.appendChild(fragment);
@@ -254,7 +259,9 @@ export const renderAudioFingerprintInfo = (audioFingerprintInfo) => {
 
 	const footerP = document.createElement("p");
 	footerP.className = "mb-0 mt-2 small text-muted";
-	footerP.textContent = translateDetect("detected_via").replace("{method}", translateDetect("audio_method"));
+	footerP.textContent = translateDetect("detected_via", {
+		method: translateDetect("audio_method"),
+	});
 	fragment.appendChild(footerP);
 
 	audioInfoElement.appendChild(fragment);
@@ -301,7 +308,9 @@ export const renderIntlInfo = (intlInfo) => {
 
 	const footerP = document.createElement("p");
 	footerP.className = "mb-0 mt-2 small text-muted";
-	footerP.textContent = translateDetect("detected_via").replace("{method}", translateDetect("intl_method"));
+	footerP.textContent = translateDetect("detected_via", {
+		method: translateDetect("intl_method"),
+	});
 	fragment.appendChild(footerP);
 
 	intlApiInfoElement.appendChild(fragment);
@@ -353,12 +362,18 @@ export const renderWebRtcInfo = (webRtcInfo) => {
 
 	const footerP = document.createElement("p");
 	footerP.className = "mb-0 mt-2 small text-muted";
-	footerP.textContent = translateDetect("detected_via").replace("{method}", translateDetect("webrtc_method"));
+	footerP.textContent = translateDetect("detected_via", {
+		method: translateDetect("webrtc_method"),
+	});
 	fragment.appendChild(footerP);
 
 	webRtcInfoElement.appendChild(fragment);
 };
 
+/**
+ * @param {Record<string, any>} fingerprintInfo
+ * @param {Record<string, any> | null} [ipTimezoneInfo=null]
+ */
 export const renderFingerprintInfo = (fingerprintInfo, ipTimezoneInfo = null) => {
 	const fingerprintInfoElement = document.getElementById("fingerprintInfo");
 	if (!fingerprintInfoElement) return;
@@ -409,7 +424,6 @@ export const renderFingerprintInfo = (fingerprintInfo, ipTimezoneInfo = null) =>
 			ok,
 		);
 		if (ok) {
-			// 精度只到地区级（国家/地区），城市级 geo 库误差大不展示
 			const geoParts = [ipTimezoneInfo.country, ipTimezoneInfo.region].filter(Boolean).join(" / ");
 			if (geoParts) {
 				addDetail(translateDetect("ip_geo_label"), geoParts, true);
@@ -436,10 +450,9 @@ export const renderFingerprintInfo = (fingerprintInfo, ipTimezoneInfo = null) =>
 
 	if (fingerprintInfo.speechVoices?.count > 0 && fingerprintInfo.speechVoices.languages?.length > 0) {
 		const langsPreview = fingerprintInfo.speechVoices.languages.slice(0, 5).join(", ");
-		const countText = translateDetect("speech_voices_count").replace(
-			"{count}",
-			String(fingerprintInfo.speechVoices.count),
-		);
+		const countText = translateDetect("speech_voices_count", {
+			count: fingerprintInfo.speechVoices.count,
+		});
 		addDetail(translateDetect("speech_voices_label"), `${langsPreview} (${countText})`);
 	}
 
@@ -458,8 +471,6 @@ export const renderCompatibilityInfo = (compatibilityInfo) => {
 
 	browserInfoEl.textContent = `${compatibilityInfo.browser.name} ${compatibilityInfo.browser.fullVersion} ${translateDetect("on_connector")} ${compatibilityInfo.browser.os}`;
 
-	// UA-CH 高熵值对照（userAgentData 可用时展示，便于比对 UA 解析与 Client Hints 差异）
-	// 注：上方 textContent 赋值已清空子节点，无需手动移除旧的 #uaDataDisplay
 	if (compatibilityInfo.uaData) {
 		const uaData = compatibilityInfo.uaData;
 		const container = document.createElement("div");
@@ -514,7 +525,8 @@ export const addRefreshButton = (requestRerun) => {
 	const refreshButton = document.createElement("button");
 	refreshButton.id = "detectRefreshButton";
 	refreshButton.className = "btn btn-primary mt-3";
-	refreshButton.textContent = translateDetect("Refresh detection");
+	refreshButton.dataset.i18n = "refresh_detection";
+	refreshButton.textContent = translateDetect("refresh_detection");
 	refreshButton.type = "button";
 	ResourceManager.addEventListener(refreshButton, "click", () => {
 		Promise.resolve(requestRerun()).catch(() => {});

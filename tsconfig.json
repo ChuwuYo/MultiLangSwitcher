@@ -7,7 +7,7 @@
 		"moduleResolution": "bundler",
 		"strict": false,
 		"noImplicitAny": false,
-		"strictNullChecks": false,
+		"strictNullChecks": true,
 		"skipLibCheck": true,
 		"allowSyntheticDefaultImports": true,
 		"types": ["chrome"]

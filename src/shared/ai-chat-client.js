@@ -166,6 +166,7 @@ const createChatCompletion = async ({
 			signal.addEventListener("abort", onExternalAbort, { once: true });
 		}
 	}
+	/** @type {ReturnType<typeof setTimeout> | null} */
 	let timeoutId = null;
 	let timedOut = false;
 	const createTimeoutError = () => {
@@ -189,7 +190,6 @@ const createChatCompletion = async ({
 	try {
 		response = await fetch(normalizedUrl, {
 			method: "POST",
-			// 重定向目标不经过 HTTPS 校验，自定义认证头和请求体可能被转发到明文地址
 			redirect: "error",
 			headers,
 			body: JSON.stringify({
@@ -246,7 +246,6 @@ const createChatCompletion = async ({
 					try {
 						payload = JSON.parse(data);
 					} catch (_error) {
-						// Ignore malformed chunks from providers that mix non-JSON SSE lines.
 						continue;
 					}
 

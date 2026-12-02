@@ -10,10 +10,11 @@ import { appendExternalCheckLinks, createSafeElement, setSafeContent } from "./s
  * 初始化请求头测试：绑定"测试请求头"按钮
  */
 export const initHeaderTest = () => {
-	// 测试请求头
 	ResourceManager.addEventListener(document.getElementById("testHeaderBtn"), "click", async () => {
-		const language = /** @type {HTMLSelectElement} */ (document.getElementById("testLanguage")).value;
+		const selectEl = /** @type {HTMLSelectElement | null} */ (document.getElementById("testLanguage"));
 		const resultElement = document.getElementById("headerTestResult");
+		if (!selectEl || !resultElement) return;
+		const language = selectEl.value;
 		setSafeContent(
 			resultElement,
 			`${debugI18n.t("testing_language_header")} "${language}" ${debugI18n.t("header_test_multiple")}`,
@@ -21,22 +22,18 @@ export const initHeaderTest = () => {
 		addLogMessage(`${debugI18n.t("start_header_test")} ${language}`, "info");
 
 		try {
-			// 使用共享模块获取请求头
 			const result = await fetchHeadersFromEndpoints();
 
-			// 清空现有内容
 			resultElement.innerHTML = "";
 			const fragment = document.createDocumentFragment();
 
 			if (result.success) {
-				// 添加标题
 				fragment.appendChild(
 					createSafeElement("h5", {
 						textContent: debugI18n.t("recent_successful_headers"),
 					}),
 				);
 
-				// 添加headers
 				fragment.appendChild(
 					createSafeElement("pre", {
 						textContent: JSON.stringify(result.headers, null, 2),
