@@ -146,9 +146,7 @@ const sanitizeSnapshotForAI = (snapshot) => {
 			`${snapshot.hardwareFingerprint?.webgl?.vendor || ""} ${snapshot.hardwareFingerprint?.webgl?.renderer || ""}`.trim();
 		const rendererType = !rawRendererText
 			? "unknown"
-			: /swiftshader|llvmpipe|softpipe|lavapipe|virgl|software|microsoft basic render|mesa offscreen/i.test(
-						rawRendererText,
-					)
+			: /swiftshader|llvmpipe|softpipe|lavapipe|software|microsoft basic render|mesa offscreen/i.test(rawRendererText)
 				? "software"
 				: "hardware";
 		sanitized.hardwareFingerprint.webgl.hash = "[redacted]";
@@ -204,10 +202,10 @@ const initializeAIUi = async () => {
 		updateAIControls();
 	});
 	ResourceManager.addEventListener(elements.sanitizeSnapshotCheckbox, "change", async () => {
-		await persistAIConfig();
 		if (aiSessionState.hasStarted) {
 			resetAISession({ statusKey: "ai_session_reset_sanitize" });
 		}
+		await persistAIConfig();
 		updateAIControls();
 	});
 	ResourceManager.addEventListener(elements.clearKeysButton, "click", async () => {
@@ -243,6 +241,7 @@ ResourceManager.addEventListener(document, "mls:language-switch-request", (event
 		nextLang,
 		() => {
 			DetectPageContext.rerenderLatestDetectionResults();
+			refreshAISessionLanguage();
 			renderVisibleChatMessages();
 			refreshAIStatusLocale();
 		},

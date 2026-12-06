@@ -74,7 +74,7 @@ MultiLangSwitcher/
 
 - **消息协议**：页面与 SW 之间的消息类型一律使用 `src/shared/message-types.js` 的 `MessageTypes`，禁止字符串字面量；响应信封 `{ ok, data } / { ok, error }`。
 - **存储键**：一律使用 `src/shared/storage-keys.js` 常量。`currentLanguage` / `autoSwitchEnabled` 由 background 单写者持久化（自动切换未显式开启时默认关闭）；`uiState` 位于 `chrome.storage.session`，页面经 `storage.onChanged` 只读订阅。
-- **i18n**：字典静态注入 `BaseI18n` 子类；`STORAGE_KEYS.APP_LANG` 为跨上下文权威存储，`LOCAL_STORAGE_KEYS.APP_LANG` 为首屏同步缓存，两者在页面/SW 间自动同步；语言切换经 `mls:language-switch-request` 接管，Popup/Debug/Detect 均原地更新文案而无需整页 reload；i18n 实例经 `registerI18nInstance` 注册，禁止全局嗅探。
+- **i18n**：字典静态注入 `BaseI18n` 子类；页面侧启动时优先采用 `LOCAL_STORAGE_KEYS.APP_LANG`（并在与 `STORAGE_KEYS.APP_LANG` 不一致时回填后者），仅当本地缓存缺失时从 `STORAGE_KEYS.APP_LANG`（`chrome.storage.local`）回填，Service Worker 仅读写 `STORAGE_KEYS.APP_LANG`；语言切换经 `mls:language-switch-request` 接管，Popup/Debug/Detect 均原地更新文案而无需整页 reload；i18n 实例经 `registerI18nInstance` 注册，禁止全局嗅探。
 - **页面加载**：每页单个 `<script type="module">` 入口；`theme-init.js` 是唯一 classic 业务脚本（预渲染防主题闪烁，"theme" 键与 `LOCAL_STORAGE_KEYS.THEME` 保持同步）。
 - **类型**：JSDoc + `tsc --checkJs`（`npm run check:types`），CI 强制零错误。
 - **i18n DOM**：静态文本用 `data-i18n` / `data-i18n-title` / `data-i18n-placeholder` / `data-i18n-alt` 声明（禁止嵌套 data-i18n）；`_applyDataAttributes` 统一扫描；特殊结构保留命令式。

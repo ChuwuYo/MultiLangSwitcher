@@ -475,7 +475,7 @@ const collectWebRtcIps = () =>
 				settle({
 					ips: [],
 					unsupported: true,
-					error: translateDetect("webrtc_not_supported"),
+					error: "",
 					errorKey: "webrtc_not_supported",
 				});
 				return;
@@ -486,7 +486,7 @@ const collectWebRtcIps = () =>
 				settle({
 					ips: [],
 					unsupported: true,
-					error: translateDetect("webrtc_not_supported"),
+					error: "",
 					errorKey: "webrtc_not_supported",
 				});
 				return;

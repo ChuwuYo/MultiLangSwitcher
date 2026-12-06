@@ -9,7 +9,7 @@ export class LanguageToggle {
 		this.currentLang = detectCurrentLanguage();
 		/** @type {HTMLButtonElement | null} */
 		this.langBtn = null;
-		this._userSwitched = false;
+		this._langVersion = 0;
 		/** @type {((changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void) | null} */
 		this._storageListener = null;
 	}
@@ -21,6 +21,7 @@ export class LanguageToggle {
 	syncButtonState(lang) {
 		const normalized = normalizeUiLanguage(lang) || detectCurrentLanguage();
 		this.currentLang = normalized;
+		this._langVersion++;
 		if (!this.langBtn) return;
 		const nextTargetLabel = normalized === "zh" ? "English" : "中文";
 		this.langBtn.title = nextTargetLabel;
@@ -46,6 +47,7 @@ export class LanguageToggle {
 	requestLanguageSwitch(nextLang, { fromStorage = false } = {}) {
 		const normalized = normalizeUiLanguage(nextLang);
 		if (!normalized || normalized === this.currentLang) return;
+		this._langVersion++;
 
 		const requestEvent = new CustomEvent("mls:language-switch-request", {
 			cancelable: true,
@@ -82,7 +84,6 @@ export class LanguageToggle {
 
 		ResourceManager.addEventListener(langBtn, "click", () => {
 			const nextLang = this.currentLang === "zh" ? "en" : "zh";
-			this._userSwitched = true;
 			this.requestLanguageSwitch(nextLang, { fromStorage: false });
 		});
 
@@ -92,8 +93,11 @@ export class LanguageToggle {
 					return;
 				}
 				const nextLang = normalizeUiLanguage(changes[STORAGE_KEYS.APP_LANG].newValue);
-				if (nextLang && nextLang !== this.currentLang) {
-					this.requestLanguageSwitch(nextLang, { fromStorage: true });
+				if (nextLang) {
+					this._langVersion++;
+					if (nextLang !== this.currentLang) {
+						this.requestLanguageSwitch(nextLang, { fromStorage: true });
+					}
 				}
 			};
 			this._storageListener = listener;
@@ -101,11 +105,12 @@ export class LanguageToggle {
 		}
 
 		if (!localStorage.getItem(LOCAL_STORAGE_KEYS.APP_LANG) && typeof chrome?.storage?.local?.get === "function") {
+			const initVersion = this._langVersion;
 			chrome.storage.local
 				.get([STORAGE_KEYS.APP_LANG])
 				.then((result) => {
 					const storedLang = normalizeUiLanguage(result?.[STORAGE_KEYS.APP_LANG]);
-					if (storedLang && !this._userSwitched) {
+					if (storedLang && this._langVersion === initVersion) {
 						this.syncButtonState(storedLang);
 					}
 				})

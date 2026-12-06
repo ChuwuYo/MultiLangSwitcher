@@ -101,7 +101,11 @@ export class BaseI18n {
 			return;
 		}
 		try {
+			const startVersion = this._switchVersion;
 			const result = /** @type {Record<string, unknown>} */ (await chrome.storage.local.get([STORAGE_KEYS.APP_LANG]));
+			if (this._switchVersion !== startVersion) {
+				return;
+			}
 			const storedLang = normalizeUiLanguage(result?.[STORAGE_KEYS.APP_LANG]);
 			const localLang =
 				!this.isServiceWorker && typeof localStorage !== "undefined"

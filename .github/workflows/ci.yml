@@ -36,9 +36,7 @@ jobs:
       - run: node scripts/validate-manifest.mjs
       - run: npm test
       - name: Verify purged CSS is in sync
-        run: |
-          node scripts/purge-css.mjs
-          git diff --exit-code src/shared/vendor/bootstrap.purged.css
+        run: node scripts/purge-css.mjs --check
 
   package:
     name: Build extension zip

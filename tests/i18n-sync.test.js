@@ -116,6 +116,37 @@ describe("Cross-context UI language synchronization (Page <-> Service Worker)", 
 		expect(document.documentElement.lang).toBe("en");
 	});
 
+	it("keeps an in-place Service Worker switch when init's delayed storage read resolves afterwards", async () => {
+		let resolveStorage;
+		vi.stubGlobal("chrome", {
+			i18n: { getUILanguage: () => "zh-CN" },
+			storage: {
+				local: {
+					get: vi.fn(
+						() =>
+							new Promise((resolve) => {
+								resolveStorage = resolve;
+							}),
+					),
+					set: vi.fn(async () => {}),
+				},
+			},
+		});
+		const swI18n = new BaseI18n("background", true, SAMPLE_DICTS);
+		const initPromise = swI18n.init();
+
+		expect(swI18n.setLanguageInPlace("en", { persist: false })).toBe(true);
+		expect(swI18n.currentLang).toBe("en");
+		expect(swI18n.t("status")).toBe("Ready");
+
+		resolveStorage({ [STORAGE_KEYS.APP_LANG]: "zh" });
+		await initPromise;
+
+		expect(swI18n.currentLang).toBe("en");
+		expect(swI18n.t("status")).toBe("Ready");
+		expect(swI18n.isReady).toBe(true);
+	});
+
 	it("supports hot-switching language in-place for both Service Worker and extension pages", async () => {
 		const storageSet = vi.fn(async () => {});
 		vi.stubGlobal("chrome", {
@@ -158,6 +189,41 @@ describe("Cross-context UI language synchronization (Page <-> Service Worker)", 
 		expect(chrome.storage.local.get).toHaveBeenCalledWith([STORAGE_KEYS.APP_LANG]);
 		expect(toggle.currentLang).toBe("zh");
 		expect(toggle.langBtn?.getAttribute("aria-label")).toBe("English");
+	});
+
+	it("keeps a storage-synchronized LanguageToggle state when the initial storage read resolves afterwards", async () => {
+		let resolveStorage;
+		const storageRead = new Promise((resolve) => {
+			resolveStorage = resolve;
+		});
+		vi.stubGlobal("chrome", {
+			i18n: { getUILanguage: () => "zh-CN" },
+			storage: {
+				local: {
+					get: vi.fn(() => storageRead),
+					set: vi.fn(async () => {}),
+				},
+				onChanged: { addListener: vi.fn(), removeListener: vi.fn() },
+			},
+		});
+		const preventSwitch = vi.fn((event) => event.preventDefault());
+		document.addEventListener("mls:language-switch-request", preventSwitch);
+		const toggle = new LanguageToggle();
+		toggle.addLanguageSelector();
+
+		const storageListener = chrome.storage.onChanged.addListener.mock.calls[0][0];
+		storageListener({ [STORAGE_KEYS.APP_LANG]: { newValue: "en" } }, "local");
+		expect(toggle.currentLang).toBe("en");
+		expect(toggle.langBtn?.title).toBe("中文");
+
+		resolveStorage({ [STORAGE_KEYS.APP_LANG]: "zh" });
+		await storageRead;
+		await Promise.resolve();
+
+		expect(toggle.currentLang).toBe("en");
+		expect(toggle.langBtn?.title).toBe("中文");
+		expect(preventSwitch).toHaveBeenCalledTimes(1);
+		document.removeEventListener("mls:language-switch-request", preventSwitch);
 	});
 
 	it("ThemeManager applies cross-tab window storage events without writing back", () => {

@@ -108,10 +108,8 @@ const createPickerInstance = (selectElement, options = {}) => {
 	triggerBtn.type = "button";
 	triggerBtn.id = triggerId;
 	triggerBtn.className = "mls-lang-trigger";
-	triggerBtn.setAttribute("role", "combobox");
 	triggerBtn.setAttribute("aria-haspopup", "listbox");
 	triggerBtn.setAttribute("aria-expanded", "false");
-	triggerBtn.setAttribute("aria-controls", listId);
 
 	const triggerName = document.createElement("span");
 	triggerName.className = "mls-lang-trigger-name";

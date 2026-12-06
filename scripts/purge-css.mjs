@@ -22,13 +22,16 @@ if (isCheck) {
 	let existing = null;
 	try {
 		existing = readFileSync(outputPath, "utf8");
-	} catch (_error) {}
+	} catch (error) {
+		if (error?.code !== "ENOENT") throw error;
+	}
 	if (existing === output) {
 		console.log(`${outputPath}: CSS is in sync`);
-		process.exit(0);
+	} else {
+		console.error(`${outputPath}: CSS is missing or out of sync. Run npm run build:css.`);
+		process.exitCode = 1;
 	}
-	console.error(`${outputPath}: CSS is missing or out of sync. Run npm run build:css.`);
-	process.exit(1);
+} else {
+	writeFileSync(outputPath, output);
+	console.log(`${outputPath}: ${(output.length / 1024).toFixed(1)}KB`);
 }
-writeFileSync(outputPath, output);
-console.log(`${outputPath}: ${(output.length / 1024).toFixed(1)}KB`);

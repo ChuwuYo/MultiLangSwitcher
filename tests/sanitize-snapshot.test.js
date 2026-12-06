@@ -163,7 +163,7 @@ describe("sanitizeSnapshotForAI (security-sensitive)", () => {
 		expect(result.ipTimezone.country).toBe("JP");
 	});
 
-	it("distinguishes global IPv6 from local/ULA/link-local IPv6 in webrtc.ipSummary", () => {
+	it("distinguishes non-local IPv6 from local/ULA/link-local IPv6 in webrtc.ipSummary", () => {
 		const result = sanitizeSnapshotForAI({
 			webrtc: {
 				ips: ["2001:db8::1", "fe80::1", "fd12:3456::1", "::1", "host.local"],
@@ -179,8 +179,8 @@ describe("sanitizeSnapshotForAI (security-sensitive)", () => {
 		});
 	});
 
-	it("classifies softpipe, lavapipe, and virgl WebGL renderers as software", () => {
-		for (const renderer of ["Mesa/X.org softpipe", "llvmpipe / lavapipe", "VirGL (Mesa)"]) {
+	it("classifies softpipe and lavapipe as software while keeping VirGL as hardware", () => {
+		for (const renderer of ["Mesa/X.org softpipe", "llvmpipe / lavapipe"]) {
 			const result = sanitizeSnapshotForAI({
 				hardwareFingerprint: {
 					webgl: { hash: "h", vendor: "Mesa", renderer },
@@ -188,5 +188,11 @@ describe("sanitizeSnapshotForAI (security-sensitive)", () => {
 			});
 			expect(result.hardwareFingerprint.webgl.rendererType).toBe("software");
 		}
+		const virglResult = sanitizeSnapshotForAI({
+			hardwareFingerprint: {
+				webgl: { hash: "h", vendor: "Mesa", renderer: "VirGL (Mesa)" },
+			},
+		});
+		expect(virglResult.hardwareFingerprint.webgl.rendererType).toBe("hardware");
 	});
 });

@@ -60,6 +60,8 @@ describe("LanguagePicker", () => {
 		expect(select.classList.contains("visually-hidden")).toBe(true);
 		expect(select.tabIndex).toBe(-1);
 		expect(trigger.id).toBe("testLanguageTrigger");
+		expect(trigger.hasAttribute("role")).toBe(false);
+		expect(trigger.hasAttribute("aria-controls")).toBe(false);
 		expect(search.getAttribute("role")).toBe("combobox");
 		expect(search.getAttribute("aria-autocomplete")).toBe("list");
 		expect(search.getAttribute("aria-controls")).toBe("testLanguageList");

@@ -327,7 +327,9 @@ export const renderWebRtcInfo = (webRtcInfo) => {
 	if (webRtcInfo.status === "unsupported") {
 		const warningP = document.createElement("p");
 		warningP.className = "text-warning";
-		warningP.textContent = `${translateDetect(webRtcInfo.errorKey || "webrtc_not_supported")}${webRtcInfo.error ? `: ${webRtcInfo.error}` : ""}`;
+		const baseMessage = translateDetect(webRtcInfo.errorKey || "webrtc_not_supported");
+		warningP.textContent =
+			webRtcInfo.error && webRtcInfo.error !== baseMessage ? `${baseMessage}: ${webRtcInfo.error}` : baseMessage;
 		webRtcInfoElement.appendChild(warningP);
 		return;
 	}

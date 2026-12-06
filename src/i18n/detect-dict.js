@@ -157,7 +157,7 @@ const detectEn = {
 	ai_export_structured_empty: "There is no detection data to export yet.",
 	ai_export_structured_success: "Detection data exported as Markdown.",
 	ai_export_structured_notice:
-		"Note: This snapshot has been sanitized by sanitizeSnapshotForAI. User Agent, WebRTC IPs, HTTP headers (names only), and Canvas/WebGL/Audio fingerprint hashes have been redacted.",
+		"Note: This snapshot has been sanitized by sanitizeSnapshotForAI. Full User Agent and fullVersion, UA-CH high-entropy data, WebRTC IPs, IP timezone IP/city/organization, HTTP header values (names only), and Canvas/WebGL fingerprints (including vendor/renderer and hashes) plus Audio fingerprint hashes have been redacted.",
 	ai_export_structured_notice_unredacted:
 		"Note: Sanitization is disabled. This full detection snapshot may contain sensitive information such as User Agent, WebRTC IPs, HTTP header values, and fingerprint hashes.",
 	ai_export_label_generated_at: "Generated At",
@@ -380,7 +380,7 @@ const detectZh = {
 	ai_export_structured_empty: "当前还没有可导出的检测信息。",
 	ai_export_structured_success: "检测信息已导出为 Markdown。",
 	ai_export_structured_notice:
-		"说明：此快照已通过 sanitizeSnapshotForAI 脱敏处理，已隐藏 User Agent、WebRTC IP、HTTP 请求头（仅保留名称）以及 Canvas/WebGL/Audio 指纹哈希。",
+		"说明：此快照已通过 sanitizeSnapshotForAI 脱敏处理，已隐藏完整 User Agent 与 fullVersion、UA-CH 高熵数据、WebRTC IP、IP 时区查询的 IP/城市/组织信息、HTTP 请求头值（仅保留名称），以及 Canvas/WebGL 指纹（含 vendor/renderer 与哈希）和 Audio 指纹哈希。",
 	ai_export_structured_notice_unredacted:
 		"说明：当前已关闭脱敏。此完整检测快照可能包含 User Agent、WebRTC IP、HTTP 请求头值及指纹哈希等敏感信息。",
 	ai_export_label_generated_at: "生成时间",

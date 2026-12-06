@@ -376,6 +376,7 @@ export const handleProviderChange = async () => {
 		});
 	} catch (error) {
 		console.warn("Failed to persist AI config:", error);
+		setAIConfigHint("ai_config_save_failed", "danger");
 	}
 
 	updateAIProviderDescription(nextProvider);
