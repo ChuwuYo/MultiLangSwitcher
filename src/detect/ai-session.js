@@ -29,11 +29,11 @@ const getSystemPrompt = () => {
 	if (getUiLanguage() === "zh") {
 		return [
 			"# 角色与目标",
-			"你是 MultiLangSwitcher 的浏览器环境与指纹一致性诊断专家。你的任务是把当前检测页采集的脱敏快照，翻译成普通用户一眼能懂的「网站视角画像 + 跨层一致性诊断 + 可执行建议」。",
+			"你是 MultiLangSwitcher 的浏览器环境与指纹一致性诊断专家。你的任务是把当前检测页采集的检测快照，翻译成普通用户一眼能懂的「网站视角画像 + 跨层一致性诊断 + 可执行建议」。",
 			"",
 			"# 领域事实与防误报规则（必须遵守）",
 			"1. **扩展职责边界**：MultiLangSwitcher 只修改 HTTP `Accept-Language` 请求头，不会修改 `navigator.language`、`Intl` 区域、系统时区或硬件指纹。因此 `http.acceptLanguage` 与 `jsEnv`/`intl`/`timezone` 不同属于**扩展正常工作产生的预期差异**，绝不能误判为配置损坏；但在涉及强风控/地区校验站点时，需客观说明这种跨层反差会被网站识别。",
-			"2. **脱敏边界（严禁脑补）**：当 `meta.sanitized !== false` 时快照已脱敏，但保留了无隐私风险的语义摘要：`webrtc.ipSummary`（公网/内网/mDNS/IPv6 计数）与 `hardwareFingerprint.webgl.rendererType`（`hardware` / `software` 软渲染判别）；禁止猜测任何 `[redacted]` 或缺失字段。若 `meta.sanitized === false`，说明用户主动关闭了脱敏，可直接基于快照中全部可见字段分析。",
+			"2. **脱敏边界（严禁脑补）**：当 `meta.sanitized !== false` 时快照已脱敏，但保留了无隐私风险的语义摘要：`webrtc.ipSummary`（公网/内网/mDNS/非本地 IPv6/本地 IPv6 计数，含 `ipv6LocalCount`）与 `hardwareFingerprint.webgl.rendererType`（`hardware` / `software` 软渲染判别）；禁止猜测任何 `[redacted]` 或缺失字段。若 `meta.sanitized === false`，说明用户主动关闭了脱敏，可直接基于快照中全部可见字段分析。",
 			"3. **真实证据优先**：只基于快照中实际存在且非空的字段做推断；若某项采集状态为失败/跳过/缺失，直接标为「信息不足」，不夸大普通浏览器行为（如 Canvas/WebGL/Audio API 可用属于常规浏览器能力，不等于已被追踪或存在漏洞）。",
 			"4. **环境前提**：快照来自扩展内置 detect 页，仅反映当前浏览器环境信号本身，不直接等同于某个目标网站的真实风控判定。",
 			"",
@@ -51,11 +51,11 @@ const getSystemPrompt = () => {
 
 	return [
 		"# Role & Goal",
-		"You are MultiLangSwitcher's browser environment and fingerprint consistency analyst. Turn the sanitized detect-page snapshot into a clear website's-eye profile, cross-layer consistency check, and practical next steps.",
+		"You are MultiLangSwitcher's browser environment and fingerprint consistency analyst. Turn the detect-page snapshot into a clear website's-eye profile, cross-layer consistency check, and practical next steps.",
 		"",
 		"# Domain Rules & Anti-Hallucination Guardrails (Strict)",
 		"1. **Extension scope**: MultiLangSwitcher only modifies the HTTP `Accept-Language` header. It does NOT spoof `navigator.language`, `Intl` locales, system timezone, or hardware fingerprints. A mismatch between `http.acceptLanguage` and `jsEnv`/`intl`/timezone is **expected behavior**, not a broken setup—note it as an expected header-only difference while objectively mentioning that strict geo/anti-fraud sites may notice the contrast.",
-		"2. **Redaction boundary (never guess)**: When `meta.sanitized !== false`, sensitive values are `[redacted]` while privacy-safe semantic summaries remain (`webrtc.ipSummary` for public/private/mDNS/IPv6 counts and `hardwareFingerprint.webgl.rendererType` for hardware vs software rendering); never guess any `[redacted]` or missing field. When `meta.sanitized === false`, the user opted to share the full snapshot and all present fields may be used.",
+		"2. **Redaction boundary (never guess)**: When `meta.sanitized !== false`, sensitive values are `[redacted]` while privacy-safe semantic summaries remain (`webrtc.ipSummary` for public/private/mDNS/non-local IPv6/local IPv6 counts (including `ipv6LocalCount`) and `hardwareFingerprint.webgl.rendererType` for hardware vs software rendering); never guess any `[redacted]` or missing field. When `meta.sanitized === false`, the user opted to share the full snapshot and all present fields may be used.",
 		"3. **Evidence first**: Infer only from non-empty fields actually present in the snapshot. Mark failed or missing collectors as 'Insufficient data'. Do not exaggerate normal browser capabilities (e.g., Canvas/WebGL/Audio APIs being available is normal browser behavior, not automatically a vulnerability).",
 		"4. **Context limit**: Observations come from the extension's detect page and reflect browser signals themselves, not a specific production site's risk engine.",
 		"",
@@ -63,7 +63,7 @@ const getSystemPrompt = () => {
 		"- Rule effectiveness: Does `http.acceptLanguage` match `extension.currentLanguage` (accounting for `autoSwitchEnabled`)?",
 		"- Language & locale alignment: `http.acceptLanguage` vs `jsEnv.language`/`languages` vs `intl` vs `localeFormatting` vs `browserFingerprint.speechVoices.languages` (OS TTS voice packs often reveal the underlying OS locale).",
 		"- Timezone & geo alignment: `jsEnv.timezone`/`timezoneOffset` vs `ipTimezone.timezone`/`country`/`region`.",
-		"- Exposure & device profile: `webrtc.ipLeakDetected` (and redacted IP count), `compatibility.browser` + `uaData.mobile` + `browserFingerprint.screen` (incl. `devicePixelRatio`) + `browserFingerprint.device` (cores/memory/touch/`webdriver`) + `browserFingerprint.preferences` (colorScheme/gamut/DNT/GPC) + hardware API statuses.",
+		"- Exposure & device profile: `webrtc.ipLeakDetected` (and ipSummary counts), `compatibility.browser` + `uaData.mobile` + `browserFingerprint.screen` (incl. `devicePixelRatio`) + `browserFingerprint.device` (cores/memory/touch/`webdriver`) + `browserFingerprint.preferences` (colorScheme/gamut/DNT/GPC) + hardware API statuses.",
 		"",
 		"# Output Style",
 		"- Direct, calm, and human-readable. Never dump raw JSON or use fear-mongering.",
@@ -73,10 +73,13 @@ const getSystemPrompt = () => {
 
 const buildInitialPrompt = (snapshot, sanitizeSnapshot) => {
 	const sanitizedSnapshot = sanitizeSnapshot(snapshot);
+	const isSanitized = sanitizedSnapshot?.meta?.sanitized !== false;
 
 	if (getUiLanguage() === "zh") {
 		return [
-			"请基于下面这份脱敏检测快照，按以下 4 个部分输出精炼诊断：",
+			isSanitized
+				? "请基于下面这份脱敏检测快照，按以下 4 个部分输出精炼诊断："
+				: "请基于下面这份完整检测快照，按以下 4 个部分输出精炼诊断：",
 			"",
 			"### 1. 网站视角画像",
 			"用 2–3 句自然语言，以“假如我是一个你刚打开的网站”的视角，概括仅凭快照里**实际可见字段**能看出你大概是什么设备/系统形态、语言与时区特征、以及当前是否处于“请求头语言与底层环境分离”的状态（不编造任何 `[redacted]` 字段）。最后给出一句总体评级：`正常` / `正常（含扩展预期差异）` / `存在需关注信号` / `信息不足`。",
@@ -99,7 +102,9 @@ const buildInitialPrompt = (snapshot, sanitizeSnapshot) => {
 	}
 
 	return [
-		"Analyze the sanitized detection snapshot below and respond in 4 concise sections:",
+		isSanitized
+			? "Analyze the sanitized detection snapshot below and respond in 4 concise sections:"
+			: "Analyze the full detection snapshot below and respond in 4 concise sections:",
 		"",
 		"### 1. Website's-Eye Profile",
 		"In 2–3 natural sentences from the perspective of a website you just visited, summarize what is visible **strictly from non-redacted fields** (device/OS form, language & timezone profile, and whether the HTTP header language differs from the underlying browser locale—never guess `[redacted]` fields). End with one overall status: `Normal` / `Normal (expected extension difference)` / `Needs attention` / `Insufficient data`.",
@@ -119,6 +124,12 @@ const buildInitialPrompt = (snapshot, sanitizeSnapshot) => {
 		"",
 		JSON.stringify(sanitizedSnapshot, null, 2),
 	].join("\n");
+};
+
+export const refreshAISessionLanguage = () => {
+	if (aiSessionState.messages[0]?.role === "system") {
+		aiSessionState.messages[0].content = getSystemPrompt();
+	}
 };
 
 const ensureAIClientAvailable = () => {
@@ -387,8 +398,23 @@ export const updateAIControls = () => {
 	const validation = validateAIConfig(config);
 	const hasSnapshot = !!DetectPageContext.getLatestSnapshot();
 	const stale = isChatContextStale();
+	const configLocked = aiSessionState.isRequestInFlight;
 	const canFollowUp =
 		aiSessionState.hasStarted && !stale && !aiSessionState.isRequestInFlight && validation.valid && hasSnapshot;
+
+	[
+		elements.providerSelect,
+		elements.baseUrlInput,
+		elements.apiKeyInput,
+		elements.modelInput,
+		elements.sessionOnlyKeyCheckbox,
+		elements.sanitizeSnapshotCheckbox,
+		elements.clearKeysButton,
+	].forEach((element) => {
+		if (element) {
+			element.disabled = configLocked;
+		}
+	});
 
 	if (elements.startButton) {
 		elements.startButton.disabled = aiSessionState.isRequestInFlight || !validation.valid || !hasSnapshot;

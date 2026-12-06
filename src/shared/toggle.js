@@ -4,11 +4,14 @@ import { detectCurrentLanguage, normalizeUiLanguage, switchLanguageAndReload } f
 import { ResourceManager } from "./shared-resource-manager.js";
 
 // 语言切换功能（复用共享工具函数，并与 chrome.storage.local 跨页同步）
-class LanguageToggle {
+export class LanguageToggle {
 	constructor() {
 		this.currentLang = detectCurrentLanguage();
 		/** @type {HTMLButtonElement | null} */
 		this.langBtn = null;
+		this._langVersion = 0;
+		/** @type {((changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void) | null} */
+		this._storageListener = null;
 	}
 
 	/**
@@ -18,6 +21,7 @@ class LanguageToggle {
 	syncButtonState(lang) {
 		const normalized = normalizeUiLanguage(lang) || detectCurrentLanguage();
 		this.currentLang = normalized;
+		this._langVersion++;
 		if (!this.langBtn) return;
 		const nextTargetLabel = normalized === "zh" ? "English" : "中文";
 		this.langBtn.title = nextTargetLabel;
@@ -43,6 +47,7 @@ class LanguageToggle {
 	requestLanguageSwitch(nextLang, { fromStorage = false } = {}) {
 		const normalized = normalizeUiLanguage(nextLang);
 		if (!normalized || normalized === this.currentLang) return;
+		this._langVersion++;
 
 		const requestEvent = new CustomEvent("mls:language-switch-request", {
 			cancelable: true,
@@ -83,15 +88,33 @@ class LanguageToggle {
 		});
 
 		if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
-			chrome.storage.onChanged.addListener((changes, areaName) => {
+			const listener = (changes, areaName) => {
 				if (areaName !== "local" || !changes[STORAGE_KEYS.APP_LANG]?.newValue) {
 					return;
 				}
 				const nextLang = normalizeUiLanguage(changes[STORAGE_KEYS.APP_LANG].newValue);
-				if (nextLang && nextLang !== this.currentLang) {
-					this.requestLanguageSwitch(nextLang, { fromStorage: true });
+				if (nextLang) {
+					this._langVersion++;
+					if (nextLang !== this.currentLang) {
+						this.requestLanguageSwitch(nextLang, { fromStorage: true });
+					}
 				}
-			});
+			};
+			this._storageListener = listener;
+			chrome.storage.onChanged.addListener(listener);
+		}
+
+		if (!localStorage.getItem(LOCAL_STORAGE_KEYS.APP_LANG) && typeof chrome?.storage?.local?.get === "function") {
+			const initVersion = this._langVersion;
+			chrome.storage.local
+				.get([STORAGE_KEYS.APP_LANG])
+				.then((result) => {
+					const storedLang = normalizeUiLanguage(result?.[STORAGE_KEYS.APP_LANG]);
+					if (storedLang && this._langVersion === initVersion) {
+						this.syncButtonState(storedLang);
+					}
+				})
+				.catch(() => {});
 		}
 	}
 }
@@ -99,7 +122,7 @@ class LanguageToggle {
 /**
  * 主题管理功能类
  */
-class ThemeManager {
+export class ThemeManager {
 	constructor() {
 		this.themeToggleBtn = document.getElementById("themeToggleBtn");
 		this.prefersDarkScheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -163,6 +186,15 @@ class ThemeManager {
 			});
 		}
 
+		// 同一源的其他扩展标签页修改主题时同步显示（不回写，避免循环）
+		ResourceManager.addEventListener(window, "storage", (event) => {
+			if (event.key === LOCAL_STORAGE_KEYS.THEME) {
+				this.applyTheme(event.newValue || (this.prefersDarkScheme.matches ? "dark" : "light"), {
+					persist: false,
+				});
+			}
+		});
+
 		// 监听操作系统主题变化
 		ResourceManager.addEventListener(this.prefersDarkScheme, "change", (e) => {
 			if (!localStorage.getItem(LOCAL_STORAGE_KEYS.THEME)) {
@@ -175,12 +207,15 @@ class ThemeManager {
 /**
  * 初始化页面功能
  */
+/** @type {LanguageToggle | null} */
+let languageToggle = null;
+
 const initializePage = async () => {
 	try {
 		const themeManager = new ThemeManager();
 		themeManager.init();
 
-		const languageToggle = new LanguageToggle();
+		languageToggle = new LanguageToggle();
 		languageToggle.addLanguageSelector();
 	} catch (error) {
 		console.error("Error initializing page:", error);
@@ -190,6 +225,10 @@ const initializePage = async () => {
 ResourceManager.addEventListener(document, "DOMContentLoaded", initializePage);
 
 const cleanupResources = () => {
+	if (languageToggle?._storageListener && typeof chrome?.storage?.onChanged?.removeListener === "function") {
+		chrome.storage.onChanged.removeListener(languageToggle._storageListener);
+		languageToggle._storageListener = null;
+	}
 	ResourceManager.cleanup();
 };
 

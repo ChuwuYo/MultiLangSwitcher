@@ -276,9 +276,13 @@ const getStructuredExportLabels = () => {
 		numberFormatLocale: translate("ai_export_label_number_locale"),
 		webrtc: translate("ai_export_section_webrtc"),
 		ipLeakDetected: translate("ai_export_label_ip_leak_detected"),
+		ipSummary: translate("ai_export_label_ip_summary"),
 		ips: translate("ai_export_label_ips"),
 		browserFingerprint: translate("ai_export_section_browser_fingerprint"),
 		userAgent: translate("ai_export_label_user_agent"),
+		device: translate("ai_export_label_device"),
+		preferences: translate("ai_export_label_preferences"),
+		speechVoices: translate("ai_export_label_speech_voices"),
 		screen: translate("ai_export_label_screen"),
 		hardwareFingerprint: translate("ai_export_section_hardware_fingerprint"),
 		canvas: translate("ai_export_label_canvas"),
@@ -300,11 +304,12 @@ const buildStructuredSnapshotMarkdown = (snapshot, sanitizeSnapshot) => {
 	}
 
 	const labels = getStructuredExportLabels();
+	const isSanitized = sanitizedSnapshot.meta?.sanitized !== false;
 
 	const sections = [
 		`# ${labels.title}`,
 		"",
-		translate("ai_export_structured_notice"),
+		translate(isSanitized ? "ai_export_structured_notice" : "ai_export_structured_notice_unredacted"),
 		"",
 		buildMarkdownEntry(labels.generatedAt, sanitizedSnapshot.meta?.generatedAt),
 		buildMarkdownEntry(labels.snapshotVersion, sanitizedSnapshot.meta?.snapshotVersion),
@@ -348,12 +353,16 @@ const buildStructuredSnapshotMarkdown = (snapshot, sanitizeSnapshot) => {
 		"",
 		buildMarkdownEntry(labels.status, sanitizedSnapshot.webrtc?.status),
 		buildMarkdownEntry(labels.ipLeakDetected, sanitizedSnapshot.webrtc?.ipLeakDetected),
+		buildMarkdownEntry(labels.ipSummary, sanitizedSnapshot.webrtc?.ipSummary),
 		buildMarkdownEntry(labels.ips, sanitizedSnapshot.webrtc?.ips),
 		buildMarkdownEntry(labels.error, sanitizedSnapshot.webrtc?.error),
 		"",
 		`## ${labels.browserFingerprint}`,
 		"",
 		buildMarkdownEntry(labels.userAgent, sanitizedSnapshot.browserFingerprint?.userAgent),
+		buildMarkdownEntry(labels.device, sanitizedSnapshot.browserFingerprint?.device),
+		buildMarkdownEntry(labels.preferences, sanitizedSnapshot.browserFingerprint?.preferences),
+		buildMarkdownEntry(labels.speechVoices, sanitizedSnapshot.browserFingerprint?.speechVoices),
 		buildMarkdownEntry(labels.screen, sanitizedSnapshot.browserFingerprint?.screen),
 		buildMarkdownEntry(labels.timezone, sanitizedSnapshot.browserFingerprint?.timezone),
 		buildMarkdownEntry(labels.timezoneOffset, sanitizedSnapshot.browserFingerprint?.timezoneOffset),

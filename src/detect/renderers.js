@@ -59,9 +59,10 @@ export const renderHeaderInfo = (headerInfo) => {
 		return;
 	}
 
+	const headerErr = headerInfo.error || (headerInfo.errorKey ? translateDetect(headerInfo.errorKey) : "");
 	let combinedErrorMessage = translateDetect("fetch_failed_all_services");
-	if (headerInfo.error) {
-		combinedErrorMessage += ` ${headerInfo.error}`;
+	if (headerErr) {
+		combinedErrorMessage += ` ${headerErr}`;
 	}
 
 	headerInfoElement.textContent = combinedErrorMessage;
@@ -75,7 +76,7 @@ export const renderHeaderInfo = (headerInfo) => {
 
 	const detailP = document.createElement("p");
 	detailP.className = "small text-muted";
-	detailP.textContent = headerInfo.error || combinedErrorMessage;
+	detailP.textContent = headerErr || combinedErrorMessage;
 	fragment.appendChild(detailP);
 
 	const linkP = document.createElement("p");
@@ -323,10 +324,20 @@ export const renderWebRtcInfo = (webRtcInfo) => {
 	webRtcInfoElement.innerHTML = "";
 	const fragment = document.createDocumentFragment();
 
-	if (webRtcInfo.status === "error" || webRtcInfo.status === "unsupported") {
+	if (webRtcInfo.status === "unsupported") {
+		const warningP = document.createElement("p");
+		warningP.className = "text-warning";
+		const baseMessage = translateDetect(webRtcInfo.errorKey || "webrtc_not_supported");
+		warningP.textContent =
+			webRtcInfo.error && webRtcInfo.error !== baseMessage ? `${baseMessage}: ${webRtcInfo.error}` : baseMessage;
+		webRtcInfoElement.appendChild(warningP);
+		return;
+	}
+
+	if (webRtcInfo.status === "error") {
 		const errorP = document.createElement("p");
 		errorP.className = "text-danger";
-		errorP.textContent = `${translateDetect("webrtc_not_supported")}: ${webRtcInfo.error}`;
+		errorP.textContent = `${translateDetect("detection_failed")}: ${webRtcInfo.error}`;
 		webRtcInfoElement.appendChild(errorP);
 		return;
 	}
@@ -469,7 +480,7 @@ export const renderCompatibilityInfo = (compatibilityInfo) => {
 	const apiListEl = document.getElementById("apiCompatibilityList");
 	if (!browserInfoEl || !apiListEl) return;
 
-	browserInfoEl.textContent = `${compatibilityInfo.browser.name} ${compatibilityInfo.browser.fullVersion} ${translateDetect("on_connector")} ${compatibilityInfo.browser.os}`;
+	browserInfoEl.textContent = `${compatibilityInfo.browser.name} ${compatibilityInfo.browser.fullVersion} ${translateDetect("on_connector")} ${compatibilityInfo.browser.os || translateDetect("unknown_os")}`;
 
 	if (compatibilityInfo.uaData) {
 		const uaData = compatibilityInfo.uaData;

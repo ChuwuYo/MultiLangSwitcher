@@ -32,7 +32,7 @@ const getBrowserInfo = () => {
 		fullVersion = variantMatch[2];
 	}
 
-	let os = translateDetect("unknown_os");
+	let os = "";
 	if (ua.indexOf("Windows") !== -1) os = "Windows";
 	if (ua.indexOf("Mac") !== -1) os = "MacOS";
 	if (ua.indexOf("X11") !== -1) os = "UNIX";
@@ -140,7 +140,8 @@ export const collectHeaderInfo = async () => {
 				endpoint: "",
 				acceptLanguage: null,
 				headers: {},
-				error: result.error || translateDetect("detection_failed_all_services"),
+				errorKey: result.error ? undefined : "detection_failed_all_services",
+				error: result.error || "",
 				attemptedEndpoints: result.attemptedEndpoints || [],
 			};
 		}
@@ -241,7 +242,8 @@ export const collectWebglFingerprintInfo = () => {
 				renderer: "",
 				version: "",
 				shadingLanguageVersion: "",
-				error: translateDetect("webgl_not_supported"),
+				errorKey: "webgl_not_supported",
+				error: "",
 			};
 		}
 
@@ -285,7 +287,8 @@ export const collectAudioFingerprintInfo = async () => {
 			return {
 				status: "unsupported",
 				hash: "",
-				error: translateDetect("audio_not_supported"),
+				errorKey: "audio_not_supported",
+				error: "",
 			};
 		}
 
@@ -444,31 +447,55 @@ export const collectIpTimezoneInfo = async () => {
 	};
 };
 
-const collectWebRtcIps = async () =>
+const collectWebRtcIps = () =>
 	new Promise((resolve) => {
 		const ips = [];
+		/** @type {RTCPeerConnection | null} */
+		let pc = null;
+		/** @type {ReturnType<typeof setTimeout> | null} */
+		let timeoutId = null;
+		let settled = false;
+
+		const settle = (result) => {
+			if (settled) return;
+			settled = true;
+			if (timeoutId !== null) {
+				ResourceManager.clearTimeout(timeoutId);
+				timeoutId = null;
+			}
+			if (pc) {
+				ResourceManager.closeRTCPeerConnection(pc);
+				pc = null;
+			}
+			resolve(result);
+		};
 
 		try {
 			if (typeof ResourceManager.createRTCPeerConnection !== "function") {
-				resolve({
+				settle({
+					ips: [],
 					unsupported: true,
-					error: translateDetect("webrtc_not_supported"),
+					error: "",
+					errorKey: "webrtc_not_supported",
 				});
 				return;
 			}
 
-			const pc = ResourceManager.createRTCPeerConnection({ iceServers: [] });
+			pc = ResourceManager.createRTCPeerConnection({ iceServers: [] });
 			if (!pc) {
-				resolve({
+				settle({
+					ips: [],
 					unsupported: true,
-					error: translateDetect("webrtc_not_supported"),
+					error: "",
+					errorKey: "webrtc_not_supported",
 				});
 				return;
 			}
 
-			pc.createDataChannel("");
+			const peerConnection = pc;
+			peerConnection.createDataChannel("");
 
-			pc.onicecandidate = (event) => {
+			peerConnection.onicecandidate = (event) => {
 				if (!event?.candidate?.candidate) return;
 
 				const rawAddr = event.candidate.address || event.candidate.candidate.split(" ")[4] || "";
@@ -480,21 +507,29 @@ const collectWebRtcIps = async () =>
 				}
 			};
 
-			pc.createOffer()
-				.then((offer) => pc.setLocalDescription(offer))
+			timeoutId = ResourceManager.setTimeout(() => {
+				settle({ ips, unsupported: false, error: "" });
+			}, 1000);
+
+			peerConnection
+				.createOffer()
+				.then((offer) => peerConnection.setLocalDescription(offer))
 				.catch((error) => {
 					console.error(translateDetect("webrtc_setlocaldescription_failed"), error);
+					settle({
+						ips: [],
+						unsupported: false,
+						error: error?.message || String(error),
+						failed: true,
+					});
 				});
-
-			ResourceManager.setTimeout(() => {
-				ResourceManager.closeRTCPeerConnection(pc);
-				resolve({ ips, unsupported: false, error: "" });
-			}, 1000);
 		} catch (error) {
 			console.error("WebRTC collection error:", error);
-			resolve({
+			settle({
+				ips: [],
 				unsupported: true,
 				error: error?.message || String(error),
+				errorKey: "webrtc_not_supported",
 			});
 		}
 	});
@@ -507,7 +542,16 @@ export const collectWebRtcInfo = async () => {
 				status: "unsupported",
 				ips: [],
 				ipLeakDetected: false,
-				error: result.error || translateDetect("webrtc_not_supported"),
+				errorKey: "webrtc_not_supported",
+				error: result.error || "",
+			};
+		}
+		if (result?.failed) {
+			return {
+				status: "error",
+				ips: [],
+				ipLeakDetected: false,
+				error: result.error || "",
 			};
 		}
 
@@ -529,23 +573,62 @@ export const collectWebRtcInfo = async () => {
 	}
 };
 
-const collectSpeechVoiceSummary = () => {
+const collectSpeechVoiceSummary = async () => {
 	try {
 		if (typeof window === "undefined" || typeof window.speechSynthesis?.getVoices !== "function") {
 			return { count: 0, languages: [] };
 		}
-		const voices = window.speechSynthesis.getVoices() || [];
-		const uniqueLangs = [];
-		const seen = new Set();
-		for (const voice of voices) {
-			const lang = typeof voice?.lang === "string" ? voice.lang.trim() : "";
-			if (lang && !seen.has(lang)) {
-				seen.add(lang);
-				uniqueLangs.push(lang);
-				if (uniqueLangs.length >= 8) break;
+
+		const speechSynthesis = window.speechSynthesis;
+		const summarize = (voices) => {
+			const uniqueLangs = [];
+			const seen = new Set();
+			for (const voice of voices || []) {
+				const lang = typeof voice?.lang === "string" ? voice.lang.trim() : "";
+				if (lang && !seen.has(lang)) {
+					seen.add(lang);
+					uniqueLangs.push(lang);
+					if (uniqueLangs.length >= 8) break;
+				}
 			}
+			return { count: (voices || []).length, languages: uniqueLangs };
+		};
+
+		const initialVoices = speechSynthesis.getVoices() || [];
+		if (initialVoices.length > 0) {
+			return summarize(initialVoices);
 		}
-		return { count: voices.length, languages: uniqueLangs };
+
+		return await new Promise((resolve) => {
+			let settled = false;
+			/** @type {ReturnType<typeof setTimeout> | null} */
+			let timeoutId = null;
+
+			const settle = () => {
+				if (settled) return;
+				settled = true;
+				if (timeoutId !== null) {
+					ResourceManager.clearTimeout(timeoutId);
+					timeoutId = null;
+				}
+				if (typeof speechSynthesis.removeEventListener === "function") {
+					speechSynthesis.removeEventListener("voiceschanged", onVoicesChanged);
+				}
+				try {
+					resolve(summarize(speechSynthesis.getVoices() || []));
+				} catch (_error) {
+					resolve({ count: 0, languages: [] });
+				}
+			};
+
+			const onVoicesChanged = () => settle();
+
+			if (typeof speechSynthesis.addEventListener === "function") {
+				speechSynthesis.addEventListener("voiceschanged", onVoicesChanged, { once: true });
+			}
+
+			timeoutId = ResourceManager.setTimeout(() => settle(), 400);
+		});
 	} catch (_error) {
 		return { count: 0, languages: [] };
 	}
@@ -561,7 +644,7 @@ const safeMatchMedia = (query) => {
 	}
 };
 
-export const collectFingerprintInfo = () => {
+export const collectFingerprintInfo = async () => {
 	try {
 		const nav = /** @type {any} */ (navigator);
 		const screenInfo = {
@@ -585,7 +668,7 @@ export const collectFingerprintInfo = () => {
 			doNotTrack: nav.doNotTrack ?? null,
 			globalPrivacyControl: typeof nav.globalPrivacyControl === "boolean" ? nav.globalPrivacyControl : null,
 		};
-		const speechVoices = collectSpeechVoiceSummary();
+		const speechVoices = await collectSpeechVoiceSummary();
 
 		return {
 			status: "ok",
