@@ -47,6 +47,33 @@ describe("fetchHeadersFromEndpoints", () => {
 		expect(result.attemptedEndpoints.length).toBe(2);
 	});
 
+	it("aborts and moves on when response.json() hangs past the timeout", async () => {
+		const signals = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_endpoint, options) => {
+				signals.push(options.signal);
+				return {
+					ok: true,
+					json: () =>
+						new Promise((_resolve, reject) => {
+							options.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+								once: true,
+							});
+						}),
+				};
+			}),
+		);
+
+		const result = await fetchHeadersFromEndpoints(5);
+
+		expect(result.success).toBe(false);
+		expect(result.error).toContain("Timeout");
+		expect(result.attemptedEndpoints.length).toBe(3);
+		expect(signals).toHaveLength(3);
+		expect(signals.every((signal) => signal.aborted)).toBe(true);
+	});
+
 	it("returns failure when every endpoint fails", async () => {
 		vi.stubGlobal(
 			"fetch",

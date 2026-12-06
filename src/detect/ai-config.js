@@ -15,6 +15,21 @@ let aiConfigStore = {
 	/** @type {Record<string, any>} */
 	providers: {},
 };
+let configWriteQueue = Promise.resolve();
+
+/**
+ * @template T
+ * @param {() => Promise<T> | T} fn
+ * @returns {Promise<T>}
+ */
+const enqueueConfigWrite = (fn) => {
+	const task = configWriteQueue.then(fn, fn);
+	configWriteQueue = task.then(
+		() => undefined,
+		() => undefined,
+	);
+	return task;
+};
 
 const getProviderPreset = (providerKey) =>
 	AI_PROVIDER_PRESETS[providerKey] || AI_PROVIDER_PRESETS[DEFAULT_PROVIDER_KEY] || {};
@@ -230,23 +245,32 @@ export const persistAIConfig = async () => {
 		updatedAt: Date.now(),
 	};
 	const validation = validateAIConfig(config);
+	const storedConfig = serializeConfigStore({ stripApiKeys: aiConfigStore.sessionOnlyKeys });
+	const sessionOnlyKeys = aiConfigStore.sessionOnlyKeys;
+	const sessionKeys = sessionOnlyKeys ? serializeSessionKeys() : null;
 
+	let saveOk = true;
 	try {
-		await chrome.storage.local.set({
-			[AI_CONFIG_STORAGE_KEY]: serializeConfigStore({ stripApiKeys: aiConfigStore.sessionOnlyKeys }),
-		});
-		if (chrome.storage?.session) {
-			if (aiConfigStore.sessionOnlyKeys) {
-				await chrome.storage.session.set({ [AI_SESSION_KEYS_STORAGE_KEY]: serializeSessionKeys() });
-			} else {
-				await chrome.storage.session.remove(AI_SESSION_KEYS_STORAGE_KEY);
+		await enqueueConfigWrite(async () => {
+			await chrome.storage.local.set({ [AI_CONFIG_STORAGE_KEY]: storedConfig });
+			if (chrome.storage?.session) {
+				if (sessionOnlyKeys) {
+					await chrome.storage.session.set({ [AI_SESSION_KEYS_STORAGE_KEY]: sessionKeys || {} });
+				} else {
+					await chrome.storage.session.remove(AI_SESSION_KEYS_STORAGE_KEY);
+				}
 			}
-		}
+		});
 	} catch (error) {
+		saveOk = false;
 		console.warn("Failed to persist AI config:", error);
 	}
 
-	setAIConfigHint(validation.messageKey, validation.valid ? "success" : "warning");
+	if (!saveOk) {
+		setAIConfigHint("ai_config_save_failed", "danger");
+	} else {
+		setAIConfigHint(validation.messageKey, validation.valid ? "success" : "warning");
+	}
 	return config;
 };
 
@@ -261,22 +285,23 @@ export const clearAllStoredAPIKeys = async () => {
 	}
 	let localOk = true;
 	let sessionOk = true;
-	try {
-		await chrome.storage.local.set({
-			[AI_CONFIG_STORAGE_KEY]: serializeConfigStore({ stripApiKeys: true }),
-		});
-	} catch (error) {
-		localOk = false;
-		console.warn("Failed to clear local AI keys:", error);
-	}
-	if (chrome.storage?.session) {
+	await enqueueConfigWrite(async () => {
+		const clearedConfig = serializeConfigStore({ stripApiKeys: true });
 		try {
-			await chrome.storage.session.remove(AI_SESSION_KEYS_STORAGE_KEY);
+			await chrome.storage.local.set({ [AI_CONFIG_STORAGE_KEY]: clearedConfig });
 		} catch (error) {
-			sessionOk = false;
-			console.warn("Failed to clear session AI keys:", error);
+			localOk = false;
+			console.warn("Failed to clear local AI keys:", error);
 		}
-	}
+		if (chrome.storage?.session) {
+			try {
+				await chrome.storage.session.remove(AI_SESSION_KEYS_STORAGE_KEY);
+			} catch (error) {
+				sessionOk = false;
+				console.warn("Failed to clear session AI keys:", error);
+			}
+		}
+	});
 	if (localOk && sessionOk) {
 		setAIConfigHint("ai_keys_cleared", "success");
 	} else {
@@ -338,13 +363,17 @@ export const handleProviderChange = async () => {
 	const validation = validateAIConfig(getStoredProviderConfig(nextProvider));
 	setAIConfigHint(validation.messageKey, validation.valid ? "success" : "warning");
 
+	const storedConfig = serializeConfigStore({ stripApiKeys: aiConfigStore.sessionOnlyKeys });
+	const sessionOnlyKeys = aiConfigStore.sessionOnlyKeys;
+	const sessionKeys = sessionOnlyKeys ? serializeSessionKeys() : null;
+
 	try {
-		await chrome.storage.local.set({
-			[AI_CONFIG_STORAGE_KEY]: serializeConfigStore({ stripApiKeys: aiConfigStore.sessionOnlyKeys }),
+		await enqueueConfigWrite(async () => {
+			await chrome.storage.local.set({ [AI_CONFIG_STORAGE_KEY]: storedConfig });
+			if (chrome.storage?.session && sessionOnlyKeys) {
+				await chrome.storage.session.set({ [AI_SESSION_KEYS_STORAGE_KEY]: sessionKeys || {} });
+			}
 		});
-		if (chrome.storage?.session && aiConfigStore.sessionOnlyKeys) {
-			await chrome.storage.session.set({ [AI_SESSION_KEYS_STORAGE_KEY]: serializeSessionKeys() });
-		}
 	} catch (error) {
 		console.warn("Failed to persist AI config:", error);
 	}

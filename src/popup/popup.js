@@ -43,6 +43,7 @@ ResourceManager.addEventListener(document, "DOMContentLoaded", async () => {
 		searchPlaceholder: popupI18n.t("search_language_placeholder"),
 		emptyText: popupI18n.t("no_matching_language"),
 		placeholderText: popupI18n.t("not_set"),
+		clearLabel: popupI18n.t("clear_search"),
 	});
 	sendDebugLog(popupI18n.t("popup_script_loaded"));
 
@@ -186,6 +187,7 @@ ResourceManager.addEventListener(document, "DOMContentLoaded", async () => {
 					searchPlaceholder: popupI18n.t("search_language_placeholder"),
 					emptyText: popupI18n.t("no_matching_language"),
 					placeholderText: popupI18n.t("not_set"),
+					clearLabel: popupI18n.t("clear_search"),
 				});
 				refreshHeaderCheckLocale();
 				// 隐藏旧语言的瞬态通知条，避免中英混杂残留

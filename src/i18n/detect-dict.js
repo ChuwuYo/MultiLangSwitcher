@@ -135,6 +135,7 @@ const detectEn = {
 	ai_privacy_hint:
 		"Your API key is stored only in chrome.storage.local. The extension does not upload or sync this setting, and chat history is kept only for this page session.",
 	ai_config_ready: "AI configuration saved. You can start a diagnosis now.",
+	ai_config_save_failed: "Failed to save AI configuration. Please try again.",
 	ai_config_incomplete: "Please provide Base URL, API key, and model name to enable AI diagnosis.",
 	ai_config_replace_template: "Replace the template resource name in the endpoint before starting AI diagnosis.",
 	ai_config_invalid_url:
@@ -157,6 +158,8 @@ const detectEn = {
 	ai_export_structured_success: "Detection data exported as Markdown.",
 	ai_export_structured_notice:
 		"Note: This snapshot has been sanitized by sanitizeSnapshotForAI. User Agent, WebRTC IPs, HTTP headers (names only), and Canvas/WebGL/Audio fingerprint hashes have been redacted.",
+	ai_export_structured_notice_unredacted:
+		"Note: Sanitization is disabled. This full detection snapshot may contain sensitive information such as User Agent, WebRTC IPs, HTTP header values, and fingerprint hashes.",
 	ai_export_label_generated_at: "Generated At",
 	ai_export_label_snapshot_version: "Snapshot Version",
 	ai_export_label_ui_language: "UI Language",
@@ -180,9 +183,13 @@ const detectEn = {
 	ai_export_label_number_locale: "NumberFormat Locale",
 	ai_export_section_webrtc: "WebRTC",
 	ai_export_label_ip_leak_detected: "IP Leak Detected",
+	ai_export_label_ip_summary: "IP Summary",
 	ai_export_label_ips: "IPs",
 	ai_export_section_browser_fingerprint: "Browser Fingerprint",
 	ai_export_label_user_agent: "User Agent",
+	ai_export_label_device: "Device",
+	ai_export_label_preferences: "Preferences",
+	ai_export_label_speech_voices: "Speech Voices",
 	ai_export_label_screen: "Screen",
 	ai_export_section_hardware_fingerprint: "Hardware Fingerprint",
 	ai_export_label_canvas: "Canvas",
@@ -203,6 +210,7 @@ const detectEn = {
 	ai_request_failed: "AI request failed: {error}",
 	ai_render_fallback: "Markdown rendering is unavailable, so the response was shown as plain text.",
 	ai_chat_cleared: "Session cleared.",
+	ai_session_reset_sanitize: "Session reset because the snapshot sanitization setting changed.",
 	ai_starting: "Starting AI diagnosis from the current detection snapshot...",
 	ai_ready_for_followup: "You can keep asking follow-up questions with the same detection context.",
 	ai_config_missing_runtime: "AI client is unavailable in the current page context. Refresh and try again.",
@@ -353,6 +361,7 @@ const detectZh = {
 	ai_privacy_hint:
 		"您的 API Key 默认保存在 chrome.storage.local，开启“仅本次会话保存”后改存于 chrome.storage.session，本扩展不会上传或同步该配置；聊天记录只保留在当前页面。",
 	ai_config_ready: "AI 配置已保存，可开始诊断。",
+	ai_config_save_failed: "AI 配置保存失败，请重试。",
 	ai_config_incomplete: "请填写完整的 Base URL、API Key 和模型名称。",
 	ai_config_replace_template: "请先把地址中的模板资源名替换成您自己的实际资源名，再开始 AI 诊断。",
 	ai_config_invalid_url: "Base URL 不是有效地址。远程服务请用 https://，本机或局域网地址可用 http://。",
@@ -372,6 +381,8 @@ const detectZh = {
 	ai_export_structured_success: "检测信息已导出为 Markdown。",
 	ai_export_structured_notice:
 		"说明：此快照已通过 sanitizeSnapshotForAI 脱敏处理，已隐藏 User Agent、WebRTC IP、HTTP 请求头（仅保留名称）以及 Canvas/WebGL/Audio 指纹哈希。",
+	ai_export_structured_notice_unredacted:
+		"说明：当前已关闭脱敏。此完整检测快照可能包含 User Agent、WebRTC IP、HTTP 请求头值及指纹哈希等敏感信息。",
 	ai_export_label_generated_at: "生成时间",
 	ai_export_label_snapshot_version: "快照版本",
 	ai_export_label_ui_language: "界面语言",
@@ -395,9 +406,13 @@ const detectZh = {
 	ai_export_label_number_locale: "NumberFormat Locale",
 	ai_export_section_webrtc: "WebRTC",
 	ai_export_label_ip_leak_detected: "检测到 IP 泄露",
+	ai_export_label_ip_summary: "IP 摘要",
 	ai_export_label_ips: "IP 列表",
 	ai_export_section_browser_fingerprint: "浏览器指纹",
 	ai_export_label_user_agent: "User Agent",
+	ai_export_label_device: "设备信息",
+	ai_export_label_preferences: "偏好设置",
+	ai_export_label_speech_voices: "系统语音",
 	ai_export_label_screen: "屏幕信息",
 	ai_export_section_hardware_fingerprint: "硬件指纹",
 	ai_export_label_canvas: "Canvas",
@@ -416,6 +431,7 @@ const detectZh = {
 	ai_request_failed: "AI 请求失败：{error}",
 	ai_render_fallback: "Markdown 渲染库不可用，已回退为纯文本显示。",
 	ai_chat_cleared: "会话已清空。",
+	ai_session_reset_sanitize: "脱敏设置已变更，当前会话已重置。",
 	ai_starting: "正在基于当前检测快照启动 AI 诊断...",
 	ai_ready_for_followup: "可以继续追问，AI 会沿用本次检测上下文。",
 	ai_config_missing_runtime: "当前环境无法访问 AI 客户端，请刷新页面后重试。",

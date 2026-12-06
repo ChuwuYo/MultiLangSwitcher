@@ -97,22 +97,30 @@ const runAllDetections = async () => {
 
 		const jsLanguageInfo = collectJsLanguageInfo();
 		const intlInfo = collectIntlInfo();
-		const fingerprintInfo = collectFingerprintInfo();
+		const fingerprintInfoPromise = collectFingerprintInfo();
 		const localeFormattingInfo = collectLocaleFormattingInfo();
 		const ipTimezoneInfoPromise = collectIpTimezoneInfo();
 		const canvasFingerprintInfo = collectCanvasFingerprintInfo();
 		const webglFingerprintInfo = collectWebglFingerprintInfo();
 		const compatibilityInfoPromise = collectCompatibilityInfo();
 
-		const [extensionContext, headerInfo, webRtcInfo, audioFingerprintInfo, compatibilityInfo, ipTimezoneInfo] =
-			await Promise.all([
-				extensionContextPromise,
-				headerInfoPromise,
-				webRtcInfoPromise,
-				audioFingerprintInfoPromise,
-				compatibilityInfoPromise,
-				ipTimezoneInfoPromise,
-			]);
+		const [
+			extensionContext,
+			headerInfo,
+			webRtcInfo,
+			audioFingerprintInfo,
+			fingerprintInfo,
+			compatibilityInfo,
+			ipTimezoneInfo,
+		] = await Promise.all([
+			extensionContextPromise,
+			headerInfoPromise,
+			webRtcInfoPromise,
+			audioFingerprintInfoPromise,
+			fingerprintInfoPromise,
+			compatibilityInfoPromise,
+			ipTimezoneInfoPromise,
+		]);
 
 		const rawResults = {
 			extensionContext,

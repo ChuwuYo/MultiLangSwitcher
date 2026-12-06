@@ -39,6 +39,7 @@ describe("sanitizeSnapshotForAI (security-sensitive)", () => {
 			privateCount: 1,
 			mdnsCount: 0,
 			ipv6Count: 0,
+			ipv6LocalCount: 0,
 		});
 		expect(JSON.stringify(result)).not.toContain("192.168.1.5");
 		expect(JSON.stringify(result)).not.toContain("203.0.113.9");
@@ -160,5 +161,32 @@ describe("sanitizeSnapshotForAI (security-sensitive)", () => {
 		expect(result.ipTimezone.organization).toBe("[redacted]");
 		expect(result.ipTimezone.timezone).toBe("Asia/Tokyo");
 		expect(result.ipTimezone.country).toBe("JP");
+	});
+
+	it("distinguishes global IPv6 from local/ULA/link-local IPv6 in webrtc.ipSummary", () => {
+		const result = sanitizeSnapshotForAI({
+			webrtc: {
+				ips: ["2001:db8::1", "fe80::1", "fd12:3456::1", "::1", "host.local"],
+			},
+		});
+		expect(result.webrtc.ips).toEqual(["[redacted]", "[redacted]", "[redacted]", "[redacted]", "[redacted]"]);
+		expect(result.webrtc.ipSummary).toEqual({
+			publicCount: 0,
+			privateCount: 0,
+			mdnsCount: 1,
+			ipv6Count: 1,
+			ipv6LocalCount: 3,
+		});
+	});
+
+	it("classifies softpipe, lavapipe, and virgl WebGL renderers as software", () => {
+		for (const renderer of ["Mesa/X.org softpipe", "llvmpipe / lavapipe", "VirGL (Mesa)"]) {
+			const result = sanitizeSnapshotForAI({
+				hardwareFingerprint: {
+					webgl: { hash: "h", vendor: "Mesa", renderer },
+				},
+			});
+			expect(result.hardwareFingerprint.webgl.rendererType).toBe("software");
+		}
 	});
 });

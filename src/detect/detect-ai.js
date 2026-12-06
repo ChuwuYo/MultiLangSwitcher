@@ -9,9 +9,10 @@ import {
 	loadAIConfig,
 	persistAIConfig,
 } from "./ai-config.js";
-import { getAiElements, refreshAIStatusLocale, setAIStatus } from "./ai-shared.js";
+import { aiSessionState, getAiElements, refreshAIStatusLocale, setAIStatus } from "./ai-shared.js";
 import {
 	isChatContextStale,
+	refreshAISessionLanguage,
 	resetAISession,
 	sendFollowupMessage,
 	startAIDiagnosis,
@@ -32,6 +33,31 @@ const sanitizeSnapshotForAI = (snapshot) => {
 		return snapshot;
 	}
 
+	const isLocalIPv6Address = (value) => {
+		if (value === "::" || value === "::1") {
+			return true;
+		}
+		if (/^fe[89ab][0-9a-f]:/.test(value) || /^f[cd][0-9a-f]{2}:/.test(value)) {
+			return true;
+		}
+		if (value.startsWith("::ffff:")) {
+			const ipv4 = value.slice("::ffff:".length);
+			if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ipv4)) {
+				return false;
+			}
+			const octets = ipv4.split(".").map(Number);
+			return (
+				octets[0] === 10 ||
+				octets[0] === 127 ||
+				(octets[0] === 192 && octets[1] === 168) ||
+				(octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+				(octets[0] === 169 && octets[1] === 254) ||
+				(octets[0] === 100 && octets[1] >= 64 && octets[1] <= 127)
+			);
+		}
+		return false;
+	};
+
 	const sanitized = JSON.parse(JSON.stringify(snapshot));
 
 	if (sanitized.http) {
@@ -43,7 +69,13 @@ const sanitizeSnapshotForAI = (snapshot) => {
 
 	if (sanitized.webrtc) {
 		const rawIps = Array.isArray(snapshot.webrtc?.ips) ? snapshot.webrtc.ips : [];
-		const ipSummary = { publicCount: 0, privateCount: 0, mdnsCount: 0, ipv6Count: 0 };
+		const ipSummary = {
+			publicCount: 0,
+			privateCount: 0,
+			mdnsCount: 0,
+			ipv6Count: 0,
+			ipv6LocalCount: 0,
+		};
 		for (const rawIp of rawIps) {
 			const value = String(rawIp || "")
 				.trim()
@@ -52,7 +84,11 @@ const sanitizeSnapshotForAI = (snapshot) => {
 			if (value.endsWith(".local")) {
 				ipSummary.mdnsCount++;
 			} else if (value.includes(":")) {
-				ipSummary.ipv6Count++;
+				if (isLocalIPv6Address(value)) {
+					ipSummary.ipv6LocalCount++;
+				} else {
+					ipSummary.ipv6Count++;
+				}
 			} else {
 				const octets = value.split(".").map(Number);
 				const isPrivate =
@@ -110,7 +146,9 @@ const sanitizeSnapshotForAI = (snapshot) => {
 			`${snapshot.hardwareFingerprint?.webgl?.vendor || ""} ${snapshot.hardwareFingerprint?.webgl?.renderer || ""}`.trim();
 		const rendererType = !rawRendererText
 			? "unknown"
-			: /swiftshader|llvmpipe|software|microsoft basic render|mesa offscreen/i.test(rawRendererText)
+			: /swiftshader|llvmpipe|softpipe|lavapipe|virgl|software|microsoft basic render|mesa offscreen/i.test(
+						rawRendererText,
+					)
 				? "software"
 				: "hardware";
 		sanitized.hardwareFingerprint.webgl.hash = "[redacted]";
@@ -167,6 +205,9 @@ const initializeAIUi = async () => {
 	});
 	ResourceManager.addEventListener(elements.sanitizeSnapshotCheckbox, "change", async () => {
 		await persistAIConfig();
+		if (aiSessionState.hasStarted) {
+			resetAISession({ statusKey: "ai_session_reset_sanitize" });
+		}
 		updateAIControls();
 	});
 	ResourceManager.addEventListener(elements.clearKeysButton, "click", async () => {

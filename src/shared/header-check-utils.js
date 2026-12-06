@@ -59,8 +59,6 @@ export const fetchHeadersFromEndpoints = async (timeout = 10000) => {
 					signal: controller.signal,
 				});
 
-				clearTimeout(timeoutId);
-
 				// 检查响应状态
 				if (!response.ok) {
 					const error = `HTTP ${response.status} from ${baseEndpoint}`;
@@ -68,7 +66,7 @@ export const fetchHeadersFromEndpoints = async (timeout = 10000) => {
 					continue;
 				}
 
-				// 解析响应数据
+				// 解析响应数据（请求体读取阶段同样受超时控制）
 				const data = await response.json();
 
 				// 提取请求头（httpbingo 等端点将值包成数组，归一化为字符串）
@@ -101,9 +99,8 @@ export const fetchHeadersFromEndpoints = async (timeout = 10000) => {
 					endpoint: endpoint,
 					attemptedEndpoints: attemptedEndpoints,
 				};
-			} catch (fetchError) {
+			} finally {
 				clearTimeout(timeoutId);
-				throw fetchError;
 			}
 		} catch (error) {
 			let errorMessage;

@@ -30,6 +30,7 @@ ResourceManager.addEventListener(document, "DOMContentLoaded", async () => {
 		createLanguagePicker(testLanguageSelect, {
 			searchPlaceholder: debugI18n.t("search_language_placeholder"),
 			emptyText: debugI18n.t("no_matching_language"),
+			clearLabel: debugI18n.t("clear_search"),
 		});
 	}
 
@@ -57,6 +58,7 @@ ResourceManager.addEventListener(document, "DOMContentLoaded", async () => {
 				updateLanguagePickerLabels(testLanguageSelect, {
 					searchPlaceholder: debugI18n.t("search_language_placeholder"),
 					emptyText: debugI18n.t("no_matching_language"),
+					clearLabel: debugI18n.t("clear_search"),
 				});
 			},
 			{ persist: !customEvent.detail?.fromStorage },

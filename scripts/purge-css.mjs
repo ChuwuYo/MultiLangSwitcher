@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { PurgeCSS } from "purgecss";
+
+const isCheck = process.argv.includes("--check");
 
 // bootstrap 类可能经 JS 字符串/模板动态拼接，safelist 宁宽勿缺：
 // 保证零视觉回归优先于极限体积
@@ -13,6 +16,19 @@ const result = await new PurgeCSS().purge({
 	},
 });
 
+const outputPath = "src/shared/vendor/bootstrap.purged.css";
 const output = result[0]?.css ?? "";
-await import("node:fs").then((fs) => fs.writeFileSync("src/shared/vendor/bootstrap.purged.css", output));
-console.log(`src/shared/vendor/bootstrap.purged.css: ${(output.length / 1024).toFixed(1)}KB`);
+if (isCheck) {
+	let existing = null;
+	try {
+		existing = readFileSync(outputPath, "utf8");
+	} catch (_error) {}
+	if (existing === output) {
+		console.log(`${outputPath}: CSS is in sync`);
+		process.exit(0);
+	}
+	console.error(`${outputPath}: CSS is missing or out of sync. Run npm run build:css.`);
+	process.exit(1);
+}
+writeFileSync(outputPath, output);
+console.log(`${outputPath}: ${(output.length / 1024).toFixed(1)}KB`);

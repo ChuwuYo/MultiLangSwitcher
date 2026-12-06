@@ -16,7 +16,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
  * @property {() => void} sync - 同步原生 <select> 的值与禁用态
  * @property {() => void} open - 展开浮层
  * @property {(restoreFocus?: boolean) => void} close - 收起浮层
- * @property {(labels: { searchPlaceholder?: string, emptyText?: string, placeholderText?: string }) => void} updateLabels - 原地更新文案
+ * @property {(labels: { searchPlaceholder?: string, emptyText?: string, placeholderText?: string, clearLabel?: string }) => void} updateLabels - 原地更新文案
  */
 
 /** @type {WeakMap<HTMLSelectElement, LanguagePickerInstance>} */
@@ -85,6 +85,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 	let searchPlaceholder = options.searchPlaceholder || "Search language or code...";
 	let emptyText = options.emptyText || "No matching language";
 	let placeholderText = options.placeholderText || "—";
+	let clearLabel = options.clearLabel || "Clear";
 
 	// 保留原生 <select> 作为单一真相源，视觉隐藏
 	selectElement.classList.add("visually-hidden");
@@ -143,12 +144,16 @@ const createPickerInstance = (selectElement, options = {}) => {
 	searchInput.spellcheck = false;
 	searchInput.placeholder = searchPlaceholder;
 	searchInput.setAttribute("aria-label", searchPlaceholder);
+	searchInput.setAttribute("role", "combobox");
+	searchInput.setAttribute("aria-autocomplete", "list");
+	searchInput.setAttribute("aria-controls", listId);
+	searchInput.setAttribute("aria-expanded", "false");
 
 	const clearBtn = document.createElement("button");
 	clearBtn.type = "button";
 	clearBtn.className = "mls-lang-search-clear d-none";
 	clearBtn.tabIndex = -1;
-	clearBtn.setAttribute("aria-label", "Clear");
+	clearBtn.setAttribute("aria-label", clearLabel);
 	clearBtn.appendChild(createSvgIcon(["M4.5 4.5l7 7", "M11.5 4.5l-7 7"]));
 
 	searchWrap.append(searchIcon, searchInput, clearBtn);
@@ -182,9 +187,19 @@ const createPickerInstance = (selectElement, options = {}) => {
 		}
 	};
 
+	const syncActiveDescendant = () => {
+		const activeEl = activeIndex >= 0 ? optionList.children[activeIndex] : null;
+		if (activeEl instanceof HTMLElement && activeEl.id) {
+			searchInput.setAttribute("aria-activedescendant", activeEl.id);
+		} else {
+			searchInput.removeAttribute("aria-activedescendant");
+		}
+	};
+
 	const setActiveIndex = (nextIndex, shouldScroll = false) => {
 		if (filteredEntries.length === 0) {
 			activeIndex = -1;
+			syncActiveDescendant();
 			return;
 		}
 		const prevEl = activeIndex >= 0 ? optionList.children[activeIndex] : null;
@@ -200,6 +215,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 				nextEl.scrollIntoView({ block: "nearest" });
 			}
 		}
+		syncActiveDescendant();
 	};
 
 	const renderList = (query = "") => {
@@ -214,6 +230,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 			emptyLi.className = "mls-lang-empty";
 			emptyLi.textContent = emptyText;
 			optionList.appendChild(emptyLi);
+			syncActiveDescendant();
 			return;
 		}
 
@@ -227,6 +244,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 			const isSelected = option.value === currentValue;
 
 			const li = document.createElement("li");
+			li.id = `${listId}-opt-${idx}`;
 			li.className = "mls-lang-item";
 			if (isSelected) li.classList.add("is-selected");
 			if (idx === activeIndex) li.classList.add("is-active");
@@ -256,6 +274,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 		});
 
 		optionList.appendChild(fragment);
+		syncActiveDescendant();
 	};
 
 	const sync = () => {
@@ -296,7 +315,10 @@ const createPickerInstance = (selectElement, options = {}) => {
 		root.classList.remove("is-open");
 		menu.classList.add("d-none");
 		triggerBtn.setAttribute("aria-expanded", "false");
+		searchInput.setAttribute("aria-expanded", "false");
 		searchInput.value = "";
+		activeIndex = -1;
+		syncActiveDescendant();
 		updateClearButton();
 		if (restoreFocus && !triggerBtn.disabled) {
 			triggerBtn.focus();
@@ -315,6 +337,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 		renderList("");
 		menu.classList.remove("d-none");
 		triggerBtn.setAttribute("aria-expanded", "true");
+		searchInput.setAttribute("aria-expanded", "true");
 		searchInput.focus({ preventScroll: true });
 		scrollActiveIntoView();
 	};
@@ -408,6 +431,10 @@ const createPickerInstance = (selectElement, options = {}) => {
 		if (typeof labels.placeholderText === "string") {
 			placeholderText = labels.placeholderText;
 		}
+		if (typeof labels.clearLabel === "string") {
+			clearLabel = labels.clearLabel;
+			clearBtn.setAttribute("aria-label", clearLabel);
+		}
 		refreshCustomLanguageOptionLabels(selectElement);
 		sync();
 	};
@@ -422,7 +449,7 @@ const createPickerInstance = (selectElement, options = {}) => {
 /**
  * 为任意原生 <select> 挂载共享的可搜索浮层语言选择器
  * @param {HTMLSelectElement|null} selectElement
- * @param {{ searchPlaceholder?: string, emptyText?: string, placeholderText?: string }} [options]
+ * @param {{ searchPlaceholder?: string, emptyText?: string, placeholderText?: string, clearLabel?: string }} [options]
  */
 export const createLanguagePicker = (selectElement, options = {}) => {
 	if (!selectElement) return null;
@@ -460,7 +487,7 @@ export const closeLanguagePicker = (selectElement = null) => {
 /**
  * 原地更新已挂载选择器的文案（用于无刷新语言切换）
  * @param {HTMLSelectElement|null} selectElement
- * @param {{ searchPlaceholder?: string, emptyText?: string, placeholderText?: string }} labels
+ * @param {{ searchPlaceholder?: string, emptyText?: string, placeholderText?: string, clearLabel?: string }} labels
  */
 export const updateLanguagePickerLabels = (selectElement, labels) => {
 	if (!selectElement || !labels) return;

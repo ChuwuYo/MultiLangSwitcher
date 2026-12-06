@@ -31,6 +31,7 @@ export class BaseI18n {
 		/** @type {Record<string, string>} */
 		this.translations = {};
 		this.isReady = false;
+		this._switchVersion = 0;
 		/** @type {Promise<void> | null} */
 		this._initPromise = null;
 	}
@@ -45,8 +46,12 @@ export class BaseI18n {
 		}
 
 		this._initPromise = (async () => {
+			const startVersion = this._switchVersion;
 			this._detectLanguage();
 			await this._syncLanguageWithStorage();
+			if (this._switchVersion !== startVersion) {
+				return;
+			}
 			try {
 				await this._loadLanguageFile(this.currentLang);
 			} catch (error) {
@@ -242,6 +247,7 @@ export class BaseI18n {
 			return false;
 		}
 		const changed = !this.isReady || normalized !== this.currentLang || this.translations !== dictionary;
+		this._switchVersion++;
 		this.currentLang = normalized;
 		this.translations = dictionary;
 		this.isReady = true;
